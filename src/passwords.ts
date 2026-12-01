@@ -1,4 +1,5 @@
 const minimumPasswordLength = 8;
+export const incorrectCurrentPasswordMessage = 'A palavra-passe atual está incorreta.';
 
 const passwordRequirements = [
   { id: 'length', label: `Pelo menos ${minimumPasswordLength} caracteres`, test: (password: string) => Array.from(password).length >= minimumPasswordLength },

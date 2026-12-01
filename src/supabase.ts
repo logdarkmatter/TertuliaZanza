@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { getEmailError, normalizedEmail, prepareProfileDetails, profileInitials } from './accounts';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput, Gender } from './accounts';
-import { validatePasswordStrength } from './passwords';
+import { incorrectCurrentPasswordMessage, validatePasswordStrength } from './passwords';
 import type { Group, GroupInput, Person, Role } from './domain';
 import { isSupabasePublicKey } from './supabaseKey';
 
@@ -82,7 +82,7 @@ export function getAuthErrorMessage(error: { code?: string }, fallback: string) 
   switch (error.code) {
     case 'email_not_confirmed': return 'Confirma o teu e-mail antes de iniciar sessão.';
     case 'invalid_credentials': return 'O e-mail ou a palavra-passe estão incorretos.';
-    case 'current_password_invalid': return 'A palavra-passe atual está incorreta.';
+    case 'current_password_invalid': return incorrectCurrentPasswordMessage;
     case 'current_password_required': return 'Introduz a palavra-passe atual.';
     case 'weak_password': return 'Escolhe uma palavra-passe mais forte e tenta novamente.';
     case 'same_password': return 'Escolhe uma palavra-passe diferente da atual.';

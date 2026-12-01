@@ -7,6 +7,7 @@ import type { AccountPasswordInput, AccountProfile, AccountProfileInput } from '
 import type { Group } from './domain';
 import { getCover } from './domain';
 import { getNationalityCode } from './nationalities';
+import { incorrectCurrentPasswordMessage } from './passwords';
 import { AvatarImage, ProfileAvatarActions } from './ProfileAvatar';
 import './account.css';
 
@@ -119,12 +120,15 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
   const [confirmation, setConfirmation] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
+  const [incorrectCurrentPassword, setIncorrectCurrentPassword] = useState(false);
   const [saved, setSaved] = useState(false);
+  const currentPasswordError = incorrectCurrentPassword ? incorrectCurrentPasswordMessage : undefined;
   const validation = useAccountValidation({
-    currentPassword: hasPassword && !currentPassword ? 'Introduz a palavra-passe atual.' : undefined,
+    currentPassword: hasPassword && !currentPassword ? 'Introduz a palavra-passe atual.' : currentPasswordError,
     newPassword: getNewPasswordError(newPassword),
     newPasswordConfirmation: getPasswordConfirmationError(newPassword, confirmation),
   });
+  const currentPasswordField = validation.field('currentPassword');
 
   function updatePassword(setPassword: (value: string) => void, value: string) {
     setPassword(value);
@@ -141,6 +145,10 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
     setPending(true);
     try {
       const result = await onChangePassword({ currentPassword, newPassword });
+      if (hasPassword && result === incorrectCurrentPasswordMessage) {
+        setIncorrectCurrentPassword(true);
+        return;
+      }
       setError(result);
       if (!result) {
         setCurrentPassword('');
@@ -164,7 +172,11 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
         <fieldset className="account-form__fields" disabled={pending} aria-busy={pending}>
           {hasPassword && (
             <PasswordField label="Palavra-passe atual" name="currentPassword" autoComplete="current-password" value={currentPassword}
-              required {...validation.field('currentPassword')} onChange={(value) => updatePassword(setCurrentPassword, value)} />
+              required {...currentPasswordField} error={currentPasswordError ?? currentPasswordField.error}
+              onChange={(value) => {
+                setIncorrectCurrentPassword(false);
+                updatePassword(setCurrentPassword, value);
+              }} />
           )}
           <PasswordField label="Nova palavra-passe" name="newPassword" autoComplete="new-password" value={newPassword}
             required showGuidance {...validation.field('newPassword')} onChange={(value) => updatePassword(setNewPassword, value)} />

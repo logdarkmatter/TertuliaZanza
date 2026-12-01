@@ -1,5 +1,5 @@
 import type { Person, State } from './domain';
-import { validatePasswordStrength } from './passwords';
+import { incorrectCurrentPasswordMessage, validatePasswordStrength } from './passwords';
 import { getNationalityCode } from './nationalities';
 
 export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
@@ -274,7 +274,7 @@ export async function changeAccountPassword(
   }
   if (existing?.credential && (!input.currentPassword ||
     await derivePasswordHash(input.currentPassword, existing.credential.salt) !== existing.credential.hash)) {
-    throw new Error('A palavra-passe atual está incorreta.');
+    throw new Error(incorrectCurrentPasswordMessage);
   }
 
   const credential = await createCredential(input.newPassword);
