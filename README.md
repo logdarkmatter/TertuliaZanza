@@ -1,6 +1,6 @@
 # Tertúlia Zanza (TZ)
 
-An app for groups of friends, built with React, TypeScript, and Vite. Supabase supports real accounts and profiles. The group features are a browser-based prototype. See the [requirements and UML diagrams](Tertulia-Requirements-UML.md) for the planned features and data model.
+An app for groups of friends, built with React, TypeScript, and Vite. Supabase supports accounts, profiles, and shared groups. A browser demo lets you try the app without a Supabase project. See the [requirements and UML diagrams](Tertulia-Requirements-UML.md) for the planned features and data model.
 
 ## Run locally
 
@@ -13,10 +13,14 @@ npm run dev
 
 Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check the project and generate the production build in `dist/`.
 
-## Connect Supabase Auth
+## Connect Supabase
 
 1. Create a Supabase project for TZ. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_PUBLISHABLE_KEY` to its publishable key. The legacy `anon` key also works in that variable. Vite includes these values in the browser bundle, so keep Supabase secret and `service_role` keys out of all `VITE_` variables. Restart the dev server after editing `.env.local`. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Vite environment variables](https://vite.dev/guide/env-and-mode)
-2. Apply the [profile migration](supabase/migrations/20261201000000_create_profiles.sql) before creating accounts. Choose one method per project. Run the file in the project's **SQL Editor**, or use the Supabase CLI from the project directory. If the checkout has no Supabase CLI configuration, run `supabase init` before running the commands below. [Supabase migration deployment](https://supabase.com/docs/guides/deployment/database-migrations)
+2. Apply the pending migrations in the order below. An existing project with the profiles migration applied starts at the shared groups migration. Choose the **SQL Editor** to run each pending file individually, or use the Supabase CLI to apply all pending files in order. If the checkout has no Supabase CLI configuration, run `supabase init` before the CLI commands. [Supabase migration deployment](https://supabase.com/docs/guides/deployment/database-migrations)
+
+   1. [20261201000000_create_profiles.sql](supabase/migrations/20261201000000_create_profiles.sql) sets up account profiles and the signup trigger.
+   2. [20261201001000_create_shared_groups.sql](supabase/migrations/20261201001000_create_shared_groups.sql) adds group storage, membership and administration tables, and group management functions.
+   3. [20261201002000_add_group_admissions.sql](supabase/migrations/20261201002000_add_group_admissions.sql) adds the join, admission vote, and final decision functions.
 
    ```sh
    supabase login
@@ -24,7 +28,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    supabase db push --remote
    ```
 
-   The SQL Editor applies the SQL outside the CLI migration history. If you switch to the CLI later, link to the same project and check `supabase migration list --remote` before pushing. If version `20261201000000` is missing from the history and you have verified that the full SQL file was already applied, record it with `supabase migration repair 20261201000000 --status applied --remote`. Then use `supabase db push --remote` for subsequent migrations. [Migration history repair](https://supabase.com/docs/guides/deployment/database-migrations#step-3-if-the-migration-history-table-is-wrong)
+   The SQL Editor applies the SQL outside the CLI migration history. If you switch to the CLI later, link to the same project and check `supabase migration list --remote` before pushing. For each missing history entry whose full SQL file has already been applied, record that version with `supabase migration repair <version> --status applied --remote`. Then use `supabase db push --remote` for pending migrations. [Migration history repair](https://supabase.com/docs/guides/deployment/database-migrations#step-3-if-the-migration-history-table-is-wrong)
 
 3. In **Authentication → Sign In / Providers → Email**, enable email sign-up and **Confirm email**. Keep **Secure email change** enabled so an address change requires confirmation at both the current and new addresses. Enable **Require current password when changing password** so Supabase validates the existing password before updating it. Keep the default confirmation and email-change templates with `{{ .ConfirmationURL }}` links. [Supabase Auth configuration](https://supabase.com/docs/guides/auth/general-configuration) · [Email templates](https://supabase.com/docs/guides/auth/auth-email-templates) · [Email changes](https://supabase.com/docs/reference/javascript/v1/auth-update) · [Password security](https://supabase.com/docs/guides/auth/password-security#require-current-password-when-changing-password)
 4. In **Authentication → URL Configuration**, set **Site URL** to `http://127.0.0.1:5173/` for a local-only project or `https://your-app.vercel.app/` for a deployed project. Add the exact confirmation URLs below to **Redirect URLs** for the environments you use. Replace `your-app.vercel.app` with the actual deployment domain. If one project serves both environments, keep the production **Site URL** and add both confirmation URLs. [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
@@ -36,7 +40,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
 
 5. To open registration to the public with email confirmation, configure custom SMTP in the Supabase project. Supabase's built-in mail service is rate-limited and delivers only to team members in the project's organization. [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 
-Use the app's registration form, which supplies the required profile details. Verify the setup by confirming a registration email, signing in, saving profile details, and signing out. Supabase Auth manages passwords and email addresses. PostgreSQL row-level security limits profile reads and updates to the signed-in owner. Group features still use browser storage scoped to each account. Demo accounts and their credentials stay in browser storage.
+Use the app's registration form, which supplies the required profile details. Verify the setup by confirming a registration email, signing in, saving profile details, and signing out. Supabase Auth manages passwords and email addresses. PostgreSQL row-level security limits reads and updates of personal profile details to the signed-in owner. Demo accounts and their credentials stay in browser storage.
 
 ### Temporary pilot before SMTP
 
@@ -52,11 +56,30 @@ In **Authentication → Sign In / Providers → Email**, turn **Confirm email** 
 
 | Configuration | Behavior |
 | --- | --- |
-| Valid Supabase URL and public key | Supabase Auth and profiles |
+| Valid Supabase URL and public key | Supabase Auth, profiles, and shared groups |
 | Both Supabase variables empty with `npm run dev` | Browser demo |
 | Both Supabase variables empty in a production build by default | Configuration required |
 | Both Supabase variables empty with `VITE_ACCOUNT_MODE=demo` | Browser demo, including production builds |
 | Only one Supabase variable set, or invalid configuration | Configuration required |
+
+## Shared groups in Supabase
+
+- Signed-in accounts can find public groups in **Descobrir** and join directly from their public group page or with a valid invitation code. The app uses the group ID when joining from discovery. Private groups require a valid code. Entry is immediate in private Anarchy groups.
+- Private presidential groups and republics with a king create an admission request. Current members vote in **Convites**. A threshold of 51% of current members, rounded up, applies. Votes against at that threshold reject the request. Votes in favor at that threshold put it before the current president or king for a final decision. Applicants can follow their own requests in **Os meus pedidos de entrada**.
+- Group identity, membership, the current executive, and presidential delegation are shared. Authorized group managers can update the group's photograph, flag, and anthem, or archive it. Platform administrators can archive and reactivate groups and manage the executive where the model has one.
+- The initial decrees and constitution entered during group creation are shared with members. Later rule versions, events and their discussions, and gossip are stored in the signed-in account's browser. Hosted elections and shared executive history are planned. Groups from earlier browser-only versions stay in their original browser storage. Create a new group in Supabase to share it with other accounts.
+
+### Assign a platform administrator
+
+A Supabase project administrator grants this role. Find the existing TZ account's user UUID in **Authentication → Users** and confirm that it has a profile in `public.profiles`. In that project's **SQL Editor**, replace the placeholder with the UUID and run the statement below. Store the assignment in the database and keep personal account details out of the repository. [Supabase user management](https://supabase.com/docs/guides/auth/managing-user-data)
+
+```sql
+insert into public.platform_admins (user_id)
+values ('<AUTH_USER_UUID>'::uuid)
+on conflict (user_id) do nothing;
+```
+
+Refresh the app with that account to open **Administração**. The profiles view shows group member display identities and the signed-in administrator's display identity.
 
 ## Try the browser demo
 
@@ -78,7 +101,7 @@ In **Authentication → Sign In / Providers → Email**, turn **Confirm email** 
 ## Project structure
 
 - `src/domain.ts` contains demonstration profiles, group and membership operations, permission checks, and versioned local persistence. `src/accounts.ts` handles shared account validation, age calculation, and the browser demo's accounts and passwords.
-- `src/supabase.ts` connects to Supabase Auth and the profiles table. `supabase/migrations/` contains the profile schema, permissions, and signup trigger.
+- `src/supabase.ts` connects to Supabase Auth, profiles, and shared group operations. `supabase/migrations/` contains the schema and permission checks for profiles, groups, membership, and admissions.
 - `src/admissions.ts` handles entry requests, member votes, and the final admission decision. `src/rules.ts`, `src/governance.ts`, and `src/activity.ts` contain the operations for rules and versions, elections and officeholders, and the calendar and gossip feed.
 - `public/images/` contains the generated demonstration photographs.
 

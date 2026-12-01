@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   BookOpen, CalendarDays, Check, ChevronRight, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
 import { AccountProfilePage } from './AccountProfilePage';
-import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile, updateGroupMemberIdentity } from './accounts';
+import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { getEventAgendaPeriod, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
 import { getApplicantRequest, requiresAdmissionApproval } from './admissions';
@@ -15,18 +15,21 @@ import { AccountNotifications, GroupActivityPanel } from './GroupActivityPanel';
 import { AdmissionApplicantView, GroupAdmissionsPanel, MyAdmissionRequests } from './GroupAdmissionsPanel';
 import { CreateGroupDialog, JoinCodeDialog } from './GroupDialogs';
 import { GroupDetail, GroupInviteCard } from './GroupDetail';
+import type { GroupIdentity } from './IdentityMediaFields';
 import { ElectionSummary } from './ElectionSummary';
 import { ElectionsPanel } from './ElectionsPanel';
 import { ExecutivePanel } from './ExecutivePanel';
 import { GroupRulesPanel } from './GroupRulesPanel';
-import { getNextElectionDeadline, settleDueElections } from './governance';
+import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
 import {
   canCloseGroup, closeGroup, createGroup, currentUser, formatModel, getCover, getDemoPeople, isGroupMember, isPlatformAdmin, joinByCode, joinGroup,
   loadState, prototypeStorageKey, resolveGroupId, saveState,
 } from './domain';
 import type { Group, GroupFeatureProps, GroupInput, GroupJoinResult, Person, State } from './domain';
 import { getAccessDestination, getShareUrl } from './share';
+import { readBrowserGroupFeatures, saveBrowserGroupFeatures, useSharedGroups } from './sharedGroups';
 import { accountConfiguration } from './supabase';
+import type { SharedGroupJoin } from './supabase';
 import { AccountStatus, SupabaseAccess } from './SupabaseAccess';
 import type { SignedInAccount } from './SupabaseAccess';
 
@@ -35,6 +38,13 @@ type AccessMode = 'login' | 'register';
 type Route = { page: Page } | { page: 'group'; id: string; section: GroupSection; eventId?: string }
   | { page: 'join'; code: string } | { page: AccessMode; next?: string };
 type GroupChange = (state: State) => { state: State; group: Group; status?: GroupJoinResult['status'] };
+type SharedWriteError = { code?: string; message: string };
+type SharedWrite<T = unknown> = PromiseLike<{ data: T | null; error: SharedWriteError | null }>;
+type HostedAdmission = {
+  onVote: (id: string, value: 'yes' | 'no') => Promise<string | undefined>;
+  onDecide: (id: string, approved: boolean) => Promise<string | undefined>;
+  onRefresh: () => Promise<void>;
+};
 const profileSessionKey = 'tertulia:demo-profile';
 const signedOutProfile = 'signed-out';
 const themeStorageKey = 'tertulia:theme';
@@ -126,6 +136,10 @@ function readCurrentState(): State {
   return resolveTimedElections(loadState());
 }
 
+function sharedWriteError(error: SharedWriteError | null, fallback: string) {
+  return error && (error.code === '22023' || error.code === '42501' || error.code === '40001') ? error.message : fallback;
+}
+
 function Avatar({ person, size = 'small' }: { person: Person; size?: 'small' | 'profile' }) {
   return (
     <span className={`avatar avatar--${size}`} style={{ backgroundColor: person.color }} aria-hidden="true">
@@ -134,9 +148,9 @@ function Avatar({ person, size = 'small' }: { person: Person; size?: 'small' | '
   );
 }
 
-function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProfileChange }: {
+function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProfileChange, administrator, isHosted }: {
   groups: Group[]; route: Route; open: boolean; onCreate: () => void; onClose: () => void;
-  actor: Person; people: Person[]; onProfileChange: (id: string) => void;
+  actor: Person; people: Person[]; onProfileChange: (id: string) => void; administrator: boolean; isHosted: boolean;
 }) {
   return (
     <aside className={`sidebar${open ? ' sidebar--open' : ''}`} id="sidebar">
@@ -151,7 +165,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
       </div>
 
       <nav className="sidebar__nav" aria-label="Navegação principal">
-        {navigation.filter(({ page }) => page !== 'admin' || isPlatformAdmin(actor.id)).map(({ page, label, href, icon: Icon }) => (
+        {navigation.filter(({ page }) => page !== 'admin' || administrator).map(({ page, label, href, icon: Icon }) => (
           <a key={page} href={href} aria-current={route.page === page ? 'page' : undefined} onClick={onClose}>
             <Icon size={19} strokeWidth={1.75} /> {label}
           </a>
@@ -192,7 +206,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
         ) : (
           <a className="sidebar__account" href="#/profile" onClick={onClose} aria-label={`Perfil de ${actor.name}`}>
             <Avatar person={actor} size="profile" />
-            <span><strong>{actor.name}</strong><span>Conta de teste</span></span>
+            <span><strong>{actor.name}</strong><span>{isHosted ? 'A minha conta' : 'Conta de teste'}</span></span>
           </a>
         )}
       </div>
@@ -202,6 +216,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
 
 function GroupCard({ group, onJoin }: { group: Group; onJoin?: () => void }) {
   const isPrivate = group.visibility === 'private';
+  const memberCount = group.memberCount ?? group.members.length;
   const VisibilityIcon = isPrivate ? LockKeyhole : Globe;
   return (
     <article className="group-card">
@@ -223,7 +238,7 @@ function GroupCard({ group, onJoin }: { group: Group; onJoin?: () => void }) {
             ) : (
               <div className="avatar-stack">{group.members.slice(0, 3).map((person) => <Avatar key={person.id} person={person} />)}</div>
             )}
-            <span>{group.members.length} {group.members.length === 1 ? 'membro' : 'membros'}</span>
+            <span>{memberCount} {memberCount === 1 ? 'membro' : 'membros'}</span>
           </div>
           {onJoin ? (
             <button className="button button--soft group-card__join" type="button" onClick={onJoin}
@@ -362,12 +377,12 @@ function Discover({ groups, actorId, onJoin }: { groups: Group[]; actorId: strin
   );
 }
 
-function GroupTabs({ group, section }: { group: Group; section: GroupSection }) {
+function GroupTabs({ group, section, isHosted }: { group: Group; section: GroupSection; isHosted: boolean }) {
   const pending = requiresAdmissionApproval(group)
     ? (group.admissionRequests ?? []).filter((request) => request.status === 'pending').length : 0;
   return (
     <nav className="group-tabs" aria-label="Áreas do grupo">
-      {groupSections.map(({ id, label, icon: Icon }) => (
+      {groupSections.filter(({ id }) => !isHosted || id !== 'elections').map(({ id, label, icon: Icon }) => (
         <a key={id} href={groupLink(group, id)} aria-current={section === id || (id === 'executive' && section === 'executive-history') ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" />{label}
           {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido pendente' : 'pedidos pendentes'}`}>{pending}</span>}
@@ -377,39 +392,44 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
   );
 }
 
-function GroupSectionPanel({ section, eventId, invitation, ...props }: GroupFeatureProps & {
-  section: GroupSection; eventId?: string; invitation?: ReactNode;
+function GroupSectionPanel({ section, eventId, invitation, admission, saveExecutive, administrator, isHosted, ...props }: GroupFeatureProps & {
+  section: GroupSection; eventId?: string; invitation?: ReactNode; admission?: HostedAdmission;
+  saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
 }) {
+  const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
   switch (section) {
     case 'admissions':
-      return <GroupAdmissionsPanel {...props} invitation={invitation} />;
+      return <GroupAdmissionsPanel {...props} {...admission} invitation={invitation} />;
     case 'decrees':
     case 'constitution':
-      return <GroupRulesPanel {...props} section={section} />;
+      return <>{localNotice}<GroupRulesPanel {...props} section={section} /></>;
     case 'elections':
-      return <ElectionsPanel {...props} />;
+      return isHosted ? <p className="group-detail__muted">As eleições partilhadas serão ligadas numa próxima etapa.</p> : <ElectionsPanel {...props} />;
     case 'executive':
     case 'executive-history':
-      return <ExecutivePanel {...props} section={section === 'executive' ? 'management' : 'history'}
+      return <ExecutivePanel {...props} administrator={administrator} onSaveExecutive={saveExecutive} section={section === 'executive' ? 'management' : 'history'}
         managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')} />;
     case 'agenda':
     case 'gossip':
-      return <GroupActivityPanel {...props} section={section} eventId={eventId} />;
+      return <>{localNotice}<GroupActivityPanel {...props} section={section} eventId={eventId} /></>;
     default:
       return null;
   }
 }
 
 function PrototypeApp({ account }: { account?: SignedInAccount }) {
-  const groupStorageKey = account?.storageKey ?? prototypeStorageKey;
-  const [state, setState] = useState(() => loadState(groupStorageKey));
-  const [actorId, setActorId] = useState(() => account ? null : readAccountSession(state));
+  const { workspace, loadError, refresh } = useSharedGroups(account?.client);
+  const featureStorageKey = account ? `${account.storageKey}:features` : undefined;
+  const [browserFeatures, setBrowserFeatures] = useState(() => readBrowserGroupFeatures(featureStorageKey));
+  const [demoState, setState] = useState(() => account ? { groups: [] } : loadState());
+  const [actorId, setActorId] = useState(() => account ? null : readAccountSession(demoState));
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   const [route, setRoute] = useState(readRoute);
   const [dialog, setDialog] = useState<'create' | 'join' | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean }>();
   const [inviteFallback, setInviteFallback] = useState<{ code: string; url: string }>();
+  const nextGroupId = useRef<string | null>(null);
 
   useEffect(() => {
     function onNavigate() {
@@ -425,11 +445,15 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     function syncStorage(event: StorageEvent) {
       if (event.storageArea !== window.localStorage) return;
       if (event.key === themeStorageKey || event.key === null) setTheme(event.newValue === 'dark' ? 'dark' : 'light');
-      if (event.key === groupStorageKey || event.key === null) setState(loadState(groupStorageKey));
+      if (featureStorageKey) {
+        if (event.key === featureStorageKey || event.key === null) setBrowserFeatures(readBrowserGroupFeatures(featureStorageKey));
+      } else if (event.key === prototypeStorageKey || event.key === null) {
+        setState(loadState());
+      }
     }
     window.addEventListener('storage', syncStorage);
     return () => window.removeEventListener('storage', syncStorage);
-  }, [groupStorageKey]);
+  }, [featureStorageKey]);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -437,7 +461,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   }, [theme]);
 
   useEffect(() => {
-    const deadline = getNextElectionDeadline(state.groups);
+    const deadline = getNextElectionDeadline(demoState.groups);
     if (deadline === undefined) return;
 
     let timer: number;
@@ -447,10 +471,10 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           schedule(nextDeadline);
           return;
         }
-        const latest = loadState(groupStorageKey);
+        const latest = loadState();
         const resolved = resolveTimedElections(latest);
         try {
-          if (resolved !== latest) saveState(resolved, groupStorageKey);
+          if (resolved !== latest) saveState(resolved);
           setState(resolved);
         } catch (error) {
           setToast({ text: error instanceof Error ? error.message : 'Não foi possível guardar o apuramento.', error: true });
@@ -459,7 +483,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     }
     schedule(deadline);
     return () => window.clearTimeout(timer);
-  }, [groupStorageKey, state]);
+  }, [demoState]);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -476,25 +500,16 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const { id: realId, name: realName, initials: realInitials, color: realColor } = account?.profile ?? {};
-  useEffect(() => {
-    if (!realId || !realName || !realInitials || !realColor) return;
-    const latest = loadState(groupStorageKey);
-    const updated = updateGroupMemberIdentity(latest, { id: realId, name: realName, initials: realInitials, color: realColor });
-    if (updated === latest) return;
-    try {
-      saveState(updated, groupStorageKey);
-      setState(updated);
-    } catch (error) {
-      setToast({ text: error instanceof Error ? error.message : 'Não foi possível atualizar o nome nos grupos.', error: true });
-    }
-  }, [groupStorageKey, realColor, realId, realInitials, realName]);
-
-  const people = getDemoPeople(state);
+  const state: State = account ? { groups: (workspace?.groups ?? []).map((group) => {
+    const local = browserFeatures[group.id];
+    if (!local || group.archived || !isGroupMember(group, account.profile.id)) return group;
+    return { ...group, activity: local.activity ?? group.activity, rules: local.rules ?? group.rules };
+  }) } : demoState;
+  const people = account ? workspace?.people ?? [] : getDemoPeople(demoState);
   const activeActor: Person | undefined = account
     ? { id: account.profile.id, name: account.profile.name, initials: account.profile.initials, color: account.profile.color }
     : people.find((person) => person.id === actorId);
-  const demoShortcutAvailable = !hasAccountPassword(state, currentUser.id);
+  const demoShortcutAvailable = !hasAccountPassword(demoState, currentUser.id);
   const accessMode = !account && (route.page === 'login' || route.page === 'register') ? route.page : undefined;
   const nextAfterAccess = !activeActor || accessMode ? destinationAfterAccess(route) : undefined;
 
@@ -533,6 +548,18 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     }
   }
 
+  if (account && !workspace && route.page !== 'profile') {
+    return (
+      <AccountStatus title={loadError ? 'Grupos indisponíveis' : 'A carregar os teus grupos…'}>
+        {loadError && <>
+          <p role="alert">{loadError}</p>
+          <button type="button" className="button button--primary" onClick={() => void refresh()}>Tentar novamente</button>
+          <a className="button button--quiet" href="#/profile">O meu perfil</a>
+        </>}
+      </AccountStatus>
+    );
+  }
+
   if (!activeActor || accessMode) {
     const mode = accessMode ?? 'login';
     return <AccountAccess key={mode} mode={mode} onLogin={signIn} onRegister={signUp}
@@ -542,12 +569,13 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   }
 
   const actor = activeActor;
+  const administrator = account ? workspace?.isAdmin === true : isPlatformAdmin(actor.id);
   const demoPeople = account ? [] : people.filter((person) => person.id === currentUser.id ? demoShortcutAvailable :
     !state.profiles?.some((profile) => profile.id === person.id && profile.email));
   const activeGroups = state.groups.filter((entry) => !entry.archived);
   const groups = activeGroups.filter((entry) => isGroupMember(entry, actor.id));
   const group = route.page === 'group' ? activeGroups.find((entry) => entry.id === route.id) : undefined;
-  const executiveAdministrator = route.page === 'group' && (route.section === 'executive' || route.section === 'executive-history') && isPlatformAdmin(actor.id);
+  const executiveAdministrator = route.page === 'group' && (route.section === 'executive' || route.section === 'executive-history') && administrator;
   const visibleGroup = group && (group.visibility === 'public' || isGroupMember(group, actor.id) || executiveAdministrator) ? group : undefined;
   const joined = visibleGroup ? isGroupMember(visibleGroup, actor.id) : false;
   const ownRequest = group?.visibility === 'private' && !joined && !executiveAdministrator
@@ -595,6 +623,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
 
   function openCreate() {
     setSidebarOpen(false);
+    nextGroupId.current = account ? crypto.randomUUID() : null;
     setDialog('create');
   }
 
@@ -603,17 +632,21 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     if (route.page === 'join') window.location.replace('#/');
   }
 
+  function finishGroupChange(groupId: string, message: string) {
+    setDialog(null);
+    const destination = route.page === 'group' && route.id === groupId && route.eventId
+      ? getGroupEventHref(groupId, route.eventId) : groupLink({ id: groupId });
+    if (route.page === 'join') window.location.replace(destination);
+    else window.location.hash = destination;
+    setToast({ text: message });
+  }
+
   function changeGroup(action: GroupChange, message: string) {
     try {
-      const result = action(resolveTimedElections(loadState(groupStorageKey)));
-      saveState(result.state, groupStorageKey);
+      const result = action(readCurrentState());
+      saveState(result.state);
       setState(result.state);
-      setDialog(null);
-      const destination = route.page === 'group' && route.id === result.group.id && route.eventId
-        ? getGroupEventHref(result.group.id, route.eventId) : groupLink(result.group);
-      if (route.page === 'join') window.location.replace(destination);
-      else window.location.hash = destination;
-      setToast({ text: result.status === 'requested' ? 'Pedido de entrada registado.' : message });
+      finishGroupChange(result.group.id, result.status === 'requested' ? 'Pedido de entrada registado.' : message);
     } catch (error) {
       return error instanceof Error ? error.message : 'Não foi possível guardar a alteração.';
     }
@@ -621,14 +654,30 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
 
   function updateGroup(id: string, update: (entry: Group) => Group, success?: string, administrator = false) {
     try {
-      const latest = resolveTimedElections(loadState(groupStorageKey));
+      if (featureStorageKey) {
+        const sharedGroup = workspace?.groups.find((candidate) => candidate.id === id);
+        if (!sharedGroup || sharedGroup.archived || !isGroupMember(sharedGroup, actor.id)) {
+          throw new Error('O perfil atual não tem acesso a esta ação.');
+        }
+        const local = readBrowserGroupFeatures(featureStorageKey)[id];
+        const entry = { ...sharedGroup, activity: local?.activity ?? sharedGroup.activity, rules: local?.rules ?? sharedGroup.rules };
+        const updated = update(entry);
+        const stored = saveBrowserGroupFeatures(featureStorageKey, sharedGroup, {
+          activity: updated.activity !== entry.activity ? updated.activity : local?.activity,
+          rules: updated.rules !== entry.rules ? updated.rules : local?.rules,
+        });
+        setBrowserFeatures(stored);
+        if (success) setToast({ text: success });
+        return;
+      }
+      const latest = readCurrentState();
       const entry = latest.groups.find((candidate) => candidate.id === id);
       if (!entry || (administrator ? !isPlatformAdmin(actor.id) : entry.archived || !isGroupMember(entry, actor.id))) {
         throw new Error('O perfil atual não tem acesso a esta ação.');
       }
       const updated = update(entry);
       const next = { ...latest, groups: latest.groups.map((candidate) => candidate.id === id ? updated : candidate) };
-      saveState(next, groupStorageKey);
+      saveState(next);
       setState(next);
       if (success) setToast({ text: success });
     } catch (error) {
@@ -637,22 +686,86 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   }
 
   function submitGroup(input: GroupInput) {
+    if (account) {
+      const groupId = nextGroupId.current ??= crypto.randomUUID();
+      return changeSharedGroup(account.client.rpc('tz_create_group', { p_group_id: groupId, p_input: input }), 'Grupo criado.');
+    }
     return changeGroup((previous) => createGroup(previous, input, actor), 'Grupo criado.');
   }
 
   function submitCode(code: string) {
+    if (account) return changeSharedGroup(account.client.rpc('tz_join_group', { p_code: code }), 'Já fazes parte do grupo.');
     return changeGroup((previous) => joinByCode(previous, code, actor), 'Já fazes parte do grupo.');
   }
 
-  function joinPublicGroup(entry: Group) {
-    const error = changeGroup((previous) => joinGroup(previous, entry.id, actor), 'Já fazes parte do grupo.');
+  async function joinPublicGroup(entry: Group) {
+    const message = 'Já fazes parte do grupo.';
+    const error = account
+      ? await changeSharedGroup(account.client.rpc('tz_join_group', { p_group_id: entry.id }), message)
+      : changeGroup((previous) => joinGroup(previous, entry.id, actor), message);
     if (error) setToast({ text: error, error: true });
   }
 
-  function closeCurrentGroup(entry: Group) {
-    const error = updateGroup(entry.id, (current) => closeGroup(current, actor.id), 'Grupo encerrado.');
+  async function changeSharedGroup(action: SharedWrite<SharedGroupJoin>, message: string) {
+    const fallback = 'Não foi possível guardar a alteração. Tenta novamente.';
+    try {
+      const { data, error } = await action;
+      if (error || !data) return sharedWriteError(error, fallback);
+      await refresh();
+      finishGroupChange(data.groupId, data.status === 'requested' ? 'Pedido de entrada registado.' : message);
+    } catch {
+      return fallback;
+    }
+  }
+
+  async function updateSharedGroup(action: SharedWrite, success?: string) {
+    const fallback = 'Não foi possível guardar a alteração. Tenta novamente.';
+    try {
+      const { error } = await action;
+      await refresh();
+      if (error) return sharedWriteError(error, fallback);
+      if (success) setToast({ text: success });
+    } catch {
+      return fallback;
+    }
+  }
+
+  function setSharedGroupArchived(group: Group, archived: boolean, message: string) {
+    return updateSharedGroup(account!.client.rpc('tz_set_group_archived', { p_group_id: group.id, p_archived: archived }), message);
+  }
+
+  async function closeCurrentGroup(entry: Group) {
+    const error = account ? await setSharedGroupArchived(entry, true, 'Grupo encerrado.')
+      : updateGroup(entry.id, (current) => closeGroup(current, actor.id), 'Grupo encerrado.');
     if (!error) window.location.hash = '#/';
     return error;
+  }
+
+  function saveSharedIdentity(group: Group, changes: GroupIdentity) {
+    const identity = Object.fromEntries(Object.entries(changes).map(([field, value]) => [field, value ?? null]));
+    return updateSharedGroup(account!.client.rpc('tz_update_group_identity', {
+      p_group_id: group.id, p_identity: identity,
+    }), 'Identidade do grupo atualizada.');
+  }
+
+  function saveSharedExecutive(group: Group, success?: string) {
+    return updateSharedGroup(account!.client.rpc('tz_update_group_executive', {
+      p_group_id: group.id, p_roles: group.roles, p_expected_revision: group.executiveRevision ?? 0,
+      p_delegate_id: getGovernanceState(group).delegateId ?? null,
+    }), success);
+  }
+
+  function sharedAdmissions(group: Group): HostedAdmission | undefined {
+    if (!account) return;
+    return {
+      onRefresh: refresh,
+      onVote: (id, value) => updateSharedGroup(account.client.rpc('tz_vote_on_admission', {
+        p_group_id: group.id, p_request_id: id, p_vote: value,
+      }), 'Voto registado.'),
+      onDecide: (id, approved) => updateSharedGroup(account.client.rpc('tz_decide_admission', {
+        p_group_id: group.id, p_request_id: id, p_approved: approved,
+      }), approved ? 'Entrada aprovada.' : 'Pedido de entrada rejeitado.'),
+    };
   }
 
   async function copyCode(code: string) {
@@ -683,7 +796,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
         document.getElementById('content')?.focus();
       }}>Saltar para o conteúdo</a>
       <Sidebar groups={groups} route={route} open={sidebarOpen} onCreate={openCreate} onClose={() => setSidebarOpen(false)}
-        actor={actor} people={demoPeople} onProfileChange={changeProfile} />
+        actor={actor} people={demoPeople} onProfileChange={changeProfile} administrator={administrator} isHosted={!!account} />
       {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
       <div className="app-main">
         <header className="topbar">
@@ -715,29 +828,36 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
             <Home groups={groups} admissionGroups={activeGroups} actorId={actor.id} onCreate={openCreate} />
           )}
           {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
-          {route.page === 'agenda' && <AccountAgenda groups={groups} />}
+          {route.page === 'agenda' && <>
+            {account && <p className="group-detail__muted">Os eventos ficam neste navegador.</p>}
+            <AccountAgenda groups={groups} />
+          </>}
           {route.page === 'profile' && <AccountProfilePage key={actor.id} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
             hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
             onSave={account?.onSave ?? saveProfile} onLogout={account?.onLogout ?? signOut} />}
-          {route.page === 'admin' && (isPlatformAdmin(actor.id) ? (
-            <AdminPanel groups={state.groups} people={people} actor={actor}
+          {route.page === 'admin' && (administrator ? (
+            <AdminPanel groups={state.groups} people={people} actor={actor} isHosted={!!account}
+              onSetArchived={account ? (entry, archived) => setSharedGroupArchived(entry, archived, archived ? 'Grupo arquivado.' : 'Grupo reativado.') : undefined}
               onUpdate={(id, update, success) => updateGroup(id, update, success, true)} />
           ) : <div className="page-heading"><h1>Área reservada</h1><a className="button button--soft" href="#/">Voltar aos grupos</a></div>)}
           {route.page === 'group' && (group && ownRequest && ownRequest.status !== 'approved' ? (
-            <AdmissionApplicantView group={group} request={ownRequest} onRetry={() => setDialog('join')} />
+            <AdmissionApplicantView group={group} request={ownRequest} onRetry={() => setDialog('join')}
+              onRefresh={account ? refresh : undefined} />
           ) : visibleGroup ? (
             <GroupDetail group={visibleGroup} joined={joined} actor={actor}
               onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
               onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id) ? () => closeCurrentGroup(visibleGroup) : undefined}
-              overviewActions={joined && route.section === 'overview' ? <ElectionSummary group={visibleGroup} actor={actor}
+              overviewActions={!account && joined && route.section === 'overview' ? <ElectionSummary group={visibleGroup} actor={actor}
                 electionsHref={groupLink(visibleGroup, 'elections')} /> : undefined}
+              onSaveIdentity={account ? (changes) => saveSharedIdentity(visibleGroup, changes) : undefined}
               onUpdate={(update, success) => updateGroup(visibleGroup.id, update, success)}
-              navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} /> : executiveAdministrator ? (
+              navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} isHosted={!!account} /> : executiveAdministrator ? (
                 <div><a className="button button--quiet" href="#/admin">Voltar à administração</a></div>
               ) : undefined}>
               {(joined || executiveAdministrator) && route.section !== 'overview' ? (
                 <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
-                  eventId={route.eventId} group={visibleGroup} actor={actor}
+                  eventId={route.eventId} group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
+                  administrator={administrator} isHosted={!!account} saveExecutive={account ? saveSharedExecutive : undefined}
                   invitation={joined && route.section === 'admissions' ? (
                     <GroupInviteCard group={visibleGroup} onCopy={copyCode} onCopyInviteLink={copyInviteLink}
                       inviteLinkFallback={inviteFallback && inviteFallback.code === visibleGroup.code ? inviteFallback.url : undefined} />
@@ -754,7 +874,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
       </div>
       {dialog === 'create' && route.page !== 'join' && <CreateGroupDialog onClose={() => setDialog(null)} onSubmit={submitGroup} />}
       {(dialog === 'join' || route.page === 'join') && <JoinCodeDialog key={route.page === 'join' ? `invite:${route.code}` : 'manual-join'}
-        initialCode={route.page === 'join' ? route.code : undefined} onClose={closeJoin} onSubmit={submitCode} />}
+        initialCode={route.page === 'join' ? route.code : undefined} onClose={closeJoin} onSubmit={submitCode} isHosted={!!account} />}
       {toast && <div className={`toast${toast.error ? ' toast--error' : ''}`} role="status">{toast.error ? null : <Check size={17} />}{toast.text}</div>}
     </div>
   );

@@ -16,7 +16,8 @@ type GroupDetailProps = {
   children?: ReactNode;
   onJoin?: () => void;
   onUpdate?: GroupFeatureProps['onUpdate'];
-  onCloseGroup?: () => string | undefined;
+  onSaveIdentity?: (identity: GroupIdentity) => Promise<string | undefined>;
+  onCloseGroup?: () => string | undefined | Promise<string | undefined>;
 };
 
 function GroupMembers({ group, actorId }: { group: Group; actorId: string }) {
@@ -65,17 +66,16 @@ function GroupGovernment({ group }: { group: Group }) {
   );
 }
 
-type IdentityProps = {
-  group: Group;
-  actorId: string;
-  onUpdate?: GroupFeatureProps['onUpdate'];
-};
+type IdentityProps = Pick<GroupDetailProps, 'group' | 'onUpdate' | 'onSaveIdentity'> & { actorId: string };
 
 const identityKeys = ['photo', 'flag', 'anthem'] as const;
 
-function IdentityEditor({ group, actorId, onUpdate, onClose }: Omit<IdentityProps, 'onUpdate'> & {
-  onUpdate: GroupFeatureProps['onUpdate'];
+function IdentityEditor({ group, onSave, onClose, pending, onPendingChange }: {
+  group: Group;
+  onSave: (identity: GroupIdentity) => string | undefined | Promise<string | undefined>;
   onClose: () => void;
+  pending: boolean;
+  onPendingChange: (pending: boolean) => void;
 }) {
   const [original] = useState<GroupIdentity>({ photo: group.photo, flag: group.flag, anthem: group.anthem });
   const [error, setError] = useState('');
@@ -86,45 +86,64 @@ function IdentityEditor({ group, actorId, onUpdate, onClose }: Omit<IdentityProp
   }
   const hasChanges = Object.keys(changes).length > 0;
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!hasChanges || editor.reading !== null) return;
-    const result = onUpdate((entry) => {
-      if (!canManageGroup(entry, actorId)) throw new Error('Só quem gere o grupo pode editar a identidade.');
-      return { ...entry, ...changes };
-    }, 'Identidade do grupo atualizada.');
-    if (result) setError(result);
-    else onClose();
+    if (pending || !hasChanges || editor.reading !== null) return;
+    setError('');
+    onPendingChange(true);
+    try {
+      const result = await onSave(changes);
+      if (result) setError(result);
+      else onClose();
+    } catch {
+      setError('Não foi possível guardar a identidade do grupo. Tenta novamente.');
+    } finally {
+      onPendingChange(false);
+    }
   }
 
   return (
     <form id="group-identity-editor" className="group-detail__identity-editor" onSubmit={save} aria-label="Editar identidade">
-      <IdentityMediaFields editor={editor} />
+      <fieldset className="group-detail__identity-fields" disabled={pending} aria-busy={pending}>
+        <IdentityMediaFields editor={editor} />
+      </fieldset>
       {error && <p className="td-error" role="alert">{error}</p>}
+      <p className="group-detail__identity-status" role="status">{pending && 'A guardar a identidade…'}</p>
       <div className="group-detail__identity-actions">
-        <button type="button" className="button button--quiet" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="button button--primary" disabled={!hasChanges || editor.reading !== null}>Guardar identidade</button>
+        <button type="button" className="button button--quiet" onClick={onClose} disabled={pending}>Cancelar</button>
+        <button type="submit" className="button button--primary" disabled={pending || !hasChanges || editor.reading !== null}>Guardar identidade</button>
       </div>
     </form>
   );
 }
 
-function GroupIdentitySection({ group, actorId, onUpdate }: IdentityProps) {
+function GroupIdentitySection({ group, actorId, onUpdate, onSaveIdentity }: IdentityProps) {
   const [editing, setEditing] = useState(false);
+  const [pending, setPending] = useState(false);
+  const canEdit = Boolean(onUpdate || onSaveIdentity) && canManageGroup(group, actorId);
+
+  function saveIdentity(changes: GroupIdentity) {
+    if (onSaveIdentity) return onSaveIdentity(changes);
+    return onUpdate?.((entry) => {
+      if (!canManageGroup(entry, actorId)) throw new Error('Só quem gere o grupo pode editar a identidade.');
+      return { ...entry, ...changes };
+    }, 'Identidade do grupo atualizada.');
+  }
+
   return (
     <section className="group-detail__card" aria-labelledby="group-identity-title">
       <div className="group-detail__card-heading group-detail__identity-heading">
         <span className="group-detail__section-icon"><ImageIcon size={20} aria-hidden="true" /></span>
         <h2 id="group-identity-title">Identidade do grupo</h2>
-        {onUpdate && canManageGroup(group, actorId) && (
+        {canEdit && (
           <button type="button" className="button button--quiet" aria-expanded={editing}
-            aria-controls={editing ? 'group-identity-editor' : undefined} onClick={() => setEditing(!editing)}>
+            aria-controls={editing ? 'group-identity-editor' : undefined} onClick={() => setEditing(!editing)} disabled={pending}>
             <Pencil size={16} aria-hidden="true" /> Editar identidade
           </button>
         )}
       </div>
-      {editing && onUpdate && canManageGroup(group, actorId) && (
-        <IdentityEditor group={group} actorId={actorId} onUpdate={onUpdate} onClose={() => setEditing(false)} />
+      {editing && canEdit && (
+        <IdentityEditor group={group} onSave={saveIdentity} onClose={() => setEditing(false)} pending={pending} onPendingChange={setPending} />
       )}
       <div className="group-detail__media">
         <div className="group-detail__media-item">
@@ -186,7 +205,7 @@ export function GroupInviteCard({ group, onCopy, onCopyInviteLink, inviteLinkFal
   );
 }
 
-function GroupClosure({ name, onCloseGroup }: { name: string; onCloseGroup: () => string | undefined }) {
+function GroupClosure({ name, onCloseGroup }: { name: string; onCloseGroup: NonNullable<GroupDetailProps['onCloseGroup']> }) {
   const [confirming, setConfirming] = useState(false);
 
   return (
@@ -198,10 +217,11 @@ function GroupClosure({ name, onCloseGroup }: { name: string; onCloseGroup: () =
   );
 }
 
-export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onCloseGroup }: GroupDetailProps) {
+export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup }: GroupDetailProps) {
   const privateGroup = group.visibility === 'private';
   const VisibilityIcon = privateGroup ? LockKeyhole : Globe2;
   const nextEvent = joined && !children ? getGroupEvents(group).find((event) => event.date >= getLisbonDate()) : undefined;
+  const memberCount = group.memberCount ?? group.members.length;
 
   return (
     <article className="group-detail" aria-labelledby="group-detail-title">
@@ -223,7 +243,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
         <div className="group-detail__summary">
           <div>
             {group.description && <p className="group-detail__description">{group.description}</p>}
-            {!joined && <p className="group-detail__muted">{formatModel(group.model)} · {group.members.length} {group.members.length === 1 ? 'membro' : 'membros'}</p>}
+            {!joined && <p className="group-detail__muted">{formatModel(group.model)} · {memberCount} {memberCount === 1 ? 'membro' : 'membros'}</p>}
           </div>
           {!joined && onJoin && (
             <button className="group-detail__join" type="button" onClick={onJoin}>
@@ -236,7 +256,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
       {joined && !children && (
         <>
           {overviewActions}
-          <GroupIdentitySection key={`${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} />
+          <GroupIdentitySection key={`${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} />
 
           <div className="group-detail__grid">
             <GroupMembers group={group} actorId={actor.id} />

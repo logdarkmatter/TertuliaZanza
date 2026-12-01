@@ -20,21 +20,42 @@ function leaderTitle(group: Group) {
   return group.model === 'monarchy' ? 'rei' : 'presidente';
 }
 
-function PendingRequest({ group, actor, onUpdate, request }: GroupFeatureProps & { request: AdmissionRequest }) {
+type HostedAdmissionActions = {
+  onVote?: (requestId: string, value: 'yes' | 'no') => Promise<string | undefined>;
+  onDecide?: (requestId: string, approved: boolean) => Promise<string | undefined>;
+};
+
+function PendingRequest({ group, actor, onUpdate, request, onVote, onDecide }: GroupFeatureProps & HostedAdmissionActions & { request: AdmissionRequest }) {
   const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
   const { yes, no, required, total } = getAdmissionProgress(group, request);
   const readyForDecision = yes >= required;
   const isLeader = getGroupLeaderId(group) === actor.id;
   const recordedVote = request.votes[actor.id];
   const title = leaderTitle(group);
 
+  async function submit(action: () => string | undefined | Promise<string | undefined>) {
+    if (pending) return;
+    setError(undefined);
+    setPending(true);
+    try {
+      setError(await action());
+    } catch {
+      setError('Não foi possível guardar a alteração. Tenta novamente.');
+    } finally {
+      setPending(false);
+    }
+  }
+
   function recordVote(vote: 'yes' | 'no') {
-    setError(onUpdate((current) => voteOnAdmission(current, actor.id, request.id, vote), 'Voto registado.'));
+    void submit(() => onVote ? onVote(request.id, vote) :
+      onUpdate((current) => voteOnAdmission(current, actor.id, request.id, vote), 'Voto registado.'));
   }
 
   function finish(approved: boolean) {
-    setError(onUpdate((current) => decideAdmission(current, actor.id, request.id, approved),
-      approved ? 'Entrada aprovada.' : 'Pedido de entrada rejeitado.'));
+    void submit(() => onDecide ? onDecide(request.id, approved) :
+      onUpdate((current) => decideAdmission(current, actor.id, request.id, approved),
+        approved ? 'Entrada aprovada.' : 'Pedido de entrada rejeitado.'));
   }
 
   return (
@@ -58,9 +79,9 @@ function PendingRequest({ group, actor, onUpdate, request }: GroupFeatureProps &
 
       <div className="admission-request__actions" role="group" aria-label={`Votar no pedido de ${request.applicant.name}`}>
         <button type="button" className={`button ${recordedVote === 'yes' ? 'button--primary' : 'button--quiet'}`}
-          aria-pressed={recordedVote === 'yes'} onClick={() => recordVote('yes')}>Votar sim</button>
+          disabled={pending} aria-pressed={recordedVote === 'yes'} onClick={() => recordVote('yes')}>Votar sim</button>
         <button type="button" className={`button ${recordedVote === 'no' ? 'button--primary' : 'button--quiet'}`}
-          aria-pressed={recordedVote === 'no'} onClick={() => recordVote('no')}>Votar não</button>
+          disabled={pending} aria-pressed={recordedVote === 'no'} onClick={() => recordVote('no')}>Votar não</button>
       </div>
 
       {readyForDecision && (
@@ -69,19 +90,21 @@ function PendingRequest({ group, actor, onUpdate, request }: GroupFeatureProps &
             <>
               <p>O pedido já tem o apoio necessário. A decisão final é tua.</p>
               <div className="admission-request__actions" role="group" aria-label={`Decisão final para ${request.applicant.name}`}>
-                <button type="button" className="button button--primary" onClick={() => finish(true)}>Aprovar entrada</button>
-                <button type="button" className="button button--quiet" onClick={() => finish(false)}>Rejeitar entrada</button>
+                <button type="button" className="button button--primary" disabled={pending} onClick={() => finish(true)}>Aprovar entrada</button>
+                <button type="button" className="button button--quiet" disabled={pending} onClick={() => finish(false)}>Rejeitar entrada</button>
               </div>
             </>
           ) : <p>O pedido aguarda a decisão do {title} em funções.</p>}
         </div>
       )}
+      <p className="admission-request__status" role="status">{pending && 'A guardar a alteração…'}</p>
       {error && <p className="admission-error" role="alert">{error}</p>}
     </article>
   );
 }
 
-export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation }: GroupFeatureProps & { invitation?: ReactNode }) {
+export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation, onVote, onDecide, onRefresh }:
+  GroupFeatureProps & HostedAdmissionActions & { invitation?: ReactNode; onRefresh?: () => Promise<void> }) {
   if (group.archived || !isGroupMember(group, actor.id)) return null;
   if (group.visibility === 'public') return invitation ?? null;
 
@@ -104,8 +127,12 @@ export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation }: Gro
           </div>
         </header>
 
+        {requiresApproval && onRefresh && <button type="button" className="button button--quiet" onClick={() => void onRefresh()}>
+          Atualizar pedidos
+        </button>}
         {requiresApproval && (pending.length ? pending.map((request) => (
-          <PendingRequest key={`${request.id}:${actor.id}`} group={group} actor={actor} onUpdate={onUpdate} request={request} />
+          <PendingRequest key={`${request.id}:${actor.id}`} group={group} actor={actor} onUpdate={onUpdate} request={request}
+            onVote={onVote} onDecide={onDecide} />
         )) : <p className="admission-empty">Ainda não há pedidos por decidir.</p>)}
 
         {resolved.length > 0 && (
@@ -131,7 +158,9 @@ export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation }: Gro
   );
 }
 
-export function AdmissionApplicantView({ group, request, onRetry }: { group: Group; request: AdmissionRequest; onRetry: () => void }) {
+export function AdmissionApplicantView({ group, request, onRetry, onRefresh }: {
+  group: Group; request: AdmissionRequest; onRetry: () => void; onRefresh?: () => Promise<void>;
+}) {
   const direct = !requiresAdmissionApproval(group);
   const rejected = request.status === 'rejected';
   const accepted = request.status === 'approved';
@@ -154,6 +183,9 @@ export function AdmissionApplicantView({ group, request, onRetry }: { group: Gro
           )}
         </div>
       </section>
+      {onRefresh && !direct && !rejected && <button type="button" className="button button--quiet" onClick={() => void onRefresh()}>
+        Atualizar pedido
+      </button>}
       <a className="button button--quiet" href="#/">Voltar aos meus grupos</a>
     </div>
   );

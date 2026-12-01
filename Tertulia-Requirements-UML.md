@@ -4,6 +4,8 @@ Tertúlia Zanza (TZ) is a social app for groups of friends. Anyone with an accou
 
 ## Implementation slices
 
+The slices describe the product roadmap. See [the hosted architecture](#architecture) for the capabilities currently backed by Supabase.
+
 | Slice | Available features | Acceptance check |
 | --- | --- | --- |
 | **1. Create, join, and browse** | Create a public or private group with a shareable code, choose its governance model, configure offices, and optionally publish initial rules. Public groups admit immediately from discovery or by code. A private group requires a code and may require approval depending on its model. | A member can join a public presidential group immediately via discovery or code. A private presidential group's invitation starts an admission request and the current president makes the final decision after the required member support. A private Anarchy group admits immediately with a valid code. |
@@ -37,7 +39,7 @@ Tertúlia Zanza (TZ) is a social app for groups of friends. Anyone with an accou
 | Event discussion | Each event has a discussion. Group members can publish text posts and see each post's author and publication time. Members can edit or delete their own posts. Posts remain attached to the event after edits and cancellation. |
 | Gossip | Every group has a gossip feed. The feed displays posts without identifying the author. The system enforces a limit of one post per day. |
 | Group lifecycle | An authorized group manager can close a group. Closing archives the group, suspends access and new entries, and preserves its records. Platform administrators can archive and reactivate groups from the administration dashboard. |
-| Platform administration | The platform owner is the initial administrator. In the first release, the dashboard lets administrators view groups and accounts, edit group executives, and moderate content. Changing a governance model also requires a valid vote. |
+| Platform administration | A Supabase project administrator assigns this role to an existing account by adding its user UUID to `public.platform_admins`. The hosted dashboard shows groups and member display identities. Administrators can edit executives and archive or reactivate groups. Shared content moderation belongs to the hosted gossip slice. Changing a governance model also requires a valid vote. |
 
 ## Governance models
 
@@ -47,7 +49,7 @@ Tertúlia Zanza (TZ) is a social app for groups of friends. Anyone with an accou
 | **Republic with a king** (`monarchy`) | The king makes decisions with advice from councilors. | The founder becomes the first king and can configure council seats. Later succession rules remain open. |
 | **Presidential** (`presidential`) | The president runs the group and can delegate powers. The president and platform administrators manage the executive. | The founder becomes the first president. The executive can create as many ministries as it needs, directly under the president or under another ministry. The scope and duration of delegated powers remain open. |
 
-**First-slice proposals.** Signed-in users can see the name, description, and photograph of public groups in the directory. The member list and internal areas are available to members. Private groups are omitted from discovery. Creating a group requires its name, visibility, and governance model. The description, anthem, flag, and photograph can be added during creation or later. Offices created for future members remain vacant until they join.
+Signed-in users can see the name, description, cover, and member count of public groups in the directory. The member list and internal areas are available to members. Private groups are omitted from discovery. Creating a group requires its name, visibility, and governance model. Creators can provide a description and upload an anthem, flag, and photograph. Authorized group managers can update the media. Offices created for future members remain vacant until they join.
 
 In the prototype, any active member can publish and revise decrees and the constitution in an assembly. The king can publish and revise them in a republic with a king. In a presidential group the president and any member with delegated management powers can publish and revise them. Other active members can read the rules and their version history.
 
@@ -246,9 +248,12 @@ In the local prototype, the proposal sets the duration of the secret ballot. The
 
 ## Architecture
 
-- **React** renders the interface and **Vercel** can host it. **Supabase Auth** manages accounts and sessions. **PostgreSQL on Supabase** stores personal profiles with owner-only access. Group data is still stored in the browser and scoped to the current account. The planned group schema will enforce permissions based on visibility, membership, and office. [Supabase Auth](https://supabase.com/docs/guides/auth) · [Row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)
-- **Supabase Storage** is planned for flags, photographs, and anthems. The proposal uses private storage for files belonging to private groups, with access subject to group permissions. [Supabase storage buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals)
-- Member, representative, and administrator interfaces use aggregate election results and anonymous posts. The application keeps ballot and post records separate from identifiable participation records. If anonymity is meant to include platform operators, define how they can access the database and logs.
+- **React** renders the interface and **Vercel** can host it. **Supabase Auth** manages accounts and sessions. **PostgreSQL on Supabase** stores personal profiles with owner-only access. The group functions enforce visibility, membership, office, and platform administrator permissions. [Supabase Auth](https://supabase.com/docs/guides/auth) · [Row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+- The hosted workspace shares public discovery, membership, private admission votes and decisions, group identity, the current executive, presidential delegation, archives, and the initial decrees and constitution. Signed-in accounts can join public groups by ID or invitation code. Private Anarchy groups admit immediately by code. Other private groups use the 51% threshold and the final decision of the current president or king.
+- The shared schema is applied in order after the profiles migration. `20261201001000_create_shared_groups.sql` adds the group workspace and governance operations. `20261201002000_add_group_admissions.sql` adds joining and approval operations. See the [Supabase setup instructions](README.md#connect-supabase) for both supported migration methods and the administrator assignment procedure.
+- Groups created in earlier browser-only versions stay in their original browser storage. Later edits to decrees and constitutions, events and their discussions, and gossip remain scoped to the current account on the current browser. Hosted elections and shared executive history are planned.
+- Hosted group media currently lives in the group record. **Supabase Storage** is planned for flags, photographs, and anthems. The proposal uses private storage for files belonging to private groups, with access subject to group permissions. [Supabase storage buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals)
+- Planned member, representative, and administrator interfaces use aggregate election results and anonymous posts. The hosted data model should keep ballot and post records separate from identifiable participation records. If anonymity is meant to include platform operators, define how they can access the database and logs.
 - Use English for source identifiers, data structures, schema objects, migrations, and technical documentation. Use `snake_case` for PostgreSQL names such as `group_members`, `governance_periods`, and `constitution_versions`. Keep the app's user-facing copy in European Portuguese.
 
 ## Open decisions

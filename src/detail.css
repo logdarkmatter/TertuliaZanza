@@ -343,6 +343,9 @@
   border-radius: .75rem;
 }
 
+.group-detail__identity-fields { display: grid; gap: .65rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.group-detail__identity-status { color: var(--muted); font-size: .89rem; }
+.group-detail__identity-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .group-detail__identity-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .group-detail__identity-actions button:disabled { opacity: .6; cursor: default; }
 

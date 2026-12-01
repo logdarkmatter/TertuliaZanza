@@ -11,8 +11,12 @@
 .admin-panel__list li > p, .admin-panel__person { display: flex; align-items: center; gap: .4rem; }
 .admin-panel__list li > p, .admin-panel__list button { flex-shrink: 0; }
 .admin-panel__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .38rem; }
+.admin-panel__actions button:disabled { opacity: .6; cursor: wait; }
 .admin-panel__list li .admin-panel__post { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
 .admin-panel__error { margin-bottom: .85rem; color: #982c30; }
+.admin-panel__status, .admin-panel__empty { margin-bottom: .85rem; color: var(--muted); font-size: .89rem; }
+.admin-panel__status:empty { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.admin-panel__empty { margin: .7rem 0 0; }
 
 :root[data-theme='dark'] .admin-panel__heading select { border-color: var(--control-line); background: var(--control-bg); }
 :root[data-theme='dark'] .admin-panel__error { color: var(--danger); }

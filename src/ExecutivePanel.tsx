@@ -11,6 +11,8 @@ type ExecutivePanelProps = GroupFeatureProps & {
   section: 'management' | 'history';
   managementHref: string;
   historyHref: string;
+  administrator?: boolean;
+  onSaveExecutive?: (group: Group, success?: string) => Promise<string | undefined>;
 };
 
 type OfficeBranch = { role: Role; index: number; children: OfficeBranch[] };
@@ -106,9 +108,10 @@ function managementLabel(group: Group) {
   return group.model === 'presidential' ? 'ministério' : 'lugar de conselheiro';
 }
 
-function ExecutiveManagement({ group, actor, onUpdate }: GroupFeatureProps) {
+function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive }: GroupFeatureProps &
+  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive'>) {
   const { delegateId, executiveStartedAt } = getGovernanceState(group);
-  const canEdit = canEditExecutive(group, actor.id);
+  const canEdit = canEditExecutive(group, actor.id, administrator);
   const isPresidential = group.model === 'presidential';
   const canDelegate = canEdit && isPresidential;
   const leaderId = getGroupLeaderId(group);
@@ -116,22 +119,36 @@ function ExecutiveManagement({ group, actor, onUpdate }: GroupFeatureProps) {
   const [parentRoleId, setParentRoleId] = useState('');
   const [delegate, setDelegate] = useState<string>();
   const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
   const delegateValue = delegate ?? delegateId ?? '';
   const offices = group.roles.map((role, index) => ({ role, index })).filter(({ role }) => !isLeadershipRole(role));
   const parentOptions = offices.filter(({ role }) => role.id);
 
-  function submitOffice(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const failure = onUpdate((current) => addOffice(current, actor.id, officeName, undefined, parentRoleId || undefined), 'Cargo criado.');
-    setError(failure);
-    if (!failure) setOfficeName('');
+  async function saveExecutive(edit: (current: Group) => Group, success: string) {
+    if (pending) return false;
+    setPending(true);
+    try {
+      const failure = onSaveExecutive ? await onSaveExecutive(edit(group), success) : onUpdate(edit, success);
+      setError(failure);
+      return !failure;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível guardar a alteração.');
+      return false;
+    } finally {
+      setPending(false);
+    }
   }
 
-  function submitDelegate(event: FormEvent<HTMLFormElement>) {
+  async function submitOffice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const failure = onUpdate((current) => delegateExecutive(current, actor.id, delegateValue || undefined), 'Delegação atualizada.');
-    setError(failure);
-    if (!failure) setDelegate(undefined);
+    const saved = await saveExecutive((current) => addOffice(current, actor.id, officeName, undefined, parentRoleId || undefined, administrator), 'Cargo criado.');
+    if (saved) setOfficeName('');
+  }
+
+  async function submitDelegate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const saved = await saveExecutive((current) => delegateExecutive(current, actor.id, delegateValue || undefined, undefined, administrator), 'Delegação atualizada.');
+    if (saved) setDelegate(undefined);
   }
 
   return (
@@ -150,7 +167,7 @@ function ExecutiveManagement({ group, actor, onUpdate }: GroupFeatureProps) {
       </section>
 
       {canEdit && group.model !== 'assembly' && (
-        <section className="tz-executive__card tz-executive__actions" aria-labelledby="tz-executive-offices">
+        <section className="tz-executive__card tz-executive__actions" aria-labelledby="tz-executive-offices" aria-busy={pending}>
           <div>
             <h3 id="tz-executive-offices">Cargos e titulares</h3>
             {offices.length ? (
@@ -158,9 +175,9 @@ function ExecutiveManagement({ group, actor, onUpdate }: GroupFeatureProps) {
                 {offices.map(({ role, index }) => (
                   <label key={role.id ?? index} className="tz-executive__field tz-executive__appointment">
                     <span>{role.title}</span>
-                    <select value={role.personId ?? ''} aria-label={`Titular de ${role.title}`} onChange={(event) => {
+                    <select value={role.personId ?? ''} aria-label={`Titular de ${role.title}`} disabled={pending} onChange={(event) => {
                       const personId = event.target.value || undefined;
-                      setError(onUpdate((current) => appointOffice(current, actor.id, role.id ?? index, personId), 'Titular atualizado.'));
+                      void saveExecutive((current) => appointOffice(current, actor.id, role.id ?? index, personId, undefined, administrator), 'Titular atualizado.');
                     }}>
                       <option value="">Por preencher</option>
                       {group.members.map((member) => <option value={member.id} key={member.id}>{member.name}</option>)}
@@ -173,29 +190,29 @@ function ExecutiveManagement({ group, actor, onUpdate }: GroupFeatureProps) {
           <form className="tz-executive__form" onSubmit={submitOffice}>
             <label className="tz-executive__field">
               <span>Nome do {managementLabel(group)}</span>
-              <input value={officeName} onChange={(event) => setOfficeName(event.target.value)} required placeholder="Ex. Cultura" maxLength={240} />
+              <input value={officeName} onChange={(event) => setOfficeName(event.target.value)} disabled={pending} required placeholder="Ex. Cultura" maxLength={240} />
             </label>
             {isPresidential && (
               <label className="tz-executive__field">
                 <span>Integra</span>
-                <select value={parentRoleId} onChange={(event) => setParentRoleId(event.target.value)}>
+                <select value={parentRoleId} disabled={pending} onChange={(event) => setParentRoleId(event.target.value)}>
                   <option value="">Presidência</option>
                   {parentOptions.map(({ role }) => <option value={role.id} key={role.id}>{role.title}</option>)}
                 </select>
               </label>
             )}
-            <button type="submit" className="button button--primary"><Plus size={17} aria-hidden="true" /> Adicionar {managementLabel(group)}</button>
+            <button type="submit" className="button button--primary" disabled={pending}><Plus size={17} aria-hidden="true" /> Adicionar {managementLabel(group)}</button>
           </form>
           {canDelegate && (
             <form className="tz-executive__form tz-executive__form--delegate" onSubmit={submitDelegate}>
               <label className="tz-executive__field">
                 <span>Delegar gestão</span>
-                <select value={delegateValue} onChange={(event) => setDelegate(event.target.value)}>
+                <select value={delegateValue} disabled={pending} onChange={(event) => setDelegate(event.target.value)}>
                   <option value="">Sem delegação</option>
                   {group.members.filter((member) => member.id !== leaderId).map((member) => <option value={member.id} key={member.id}>{member.name}</option>)}
                 </select>
               </label>
-              <button type="submit" className="button button--quiet" disabled={delegateValue === (delegateId ?? '')}>Guardar delegação</button>
+              <button type="submit" className="button button--quiet" disabled={pending || delegateValue === (delegateId ?? '')}>Guardar delegação</button>
             </form>
           )}
           {error && <p className="tz-executive__error" role="alert">{error}</p>}
@@ -275,8 +292,8 @@ function ExecutiveHistory({ group }: { group: Group }) {
 }
 
 export function ExecutivePanel({ section, managementHref, historyHref, ...props }: ExecutivePanelProps) {
-  const { group, actor } = props;
-  if (!isGroupMember(group, actor.id) && !isPlatformAdmin(actor.id)) return null;
+  const { group, actor, administrator = isPlatformAdmin(actor.id) } = props;
+  if (!isGroupMember(group, actor.id) && !administrator) return null;
 
   return (
     <section className="tz-executive" aria-labelledby="tz-executive-title">

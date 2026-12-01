@@ -366,8 +366,8 @@ export function settleDueElections(group: Group, now = Date.now()): Group {
   return settled;
 }
 
-export function delegateExecutive(group: Group, actorId: string, personId?: string, now = new Date().toISOString()): Group {
-  if (group.model !== 'presidential' || !canEditExecutive(group, actorId)) {
+export function delegateExecutive(group: Group, actorId: string, personId?: string, now = new Date().toISOString(), administrator?: boolean): Group {
+  if (group.model !== 'presidential' || !canEditExecutive(group, actorId, administrator)) {
     throw new Error('Só a presidência ou a administração da plataforma pode alterar a delegação.');
   }
   if (personId && (personId === getGroupLeaderId(group) || !isGroupMember(group, personId))) throw new Error('Escolhe outro membro do grupo.');
@@ -376,8 +376,8 @@ export function delegateExecutive(group: Group, actorId: string, personId?: stri
   return saveExecutiveChange(group, { ...group, governance: { ...data, delegateId: personId } }, 'delegation', now);
 }
 
-export function appointOffice(group: Group, actorId: string, officeId: string | number, personId?: string, now = new Date().toISOString()): Group {
-  if (!canEditExecutive(group, actorId)) throw new Error('O teu perfil só pode consultar o executivo.');
+export function appointOffice(group: Group, actorId: string, officeId: string | number, personId?: string, now = new Date().toISOString(), administrator?: boolean): Group {
+  if (!canEditExecutive(group, actorId, administrator)) throw new Error('O teu perfil só pode consultar o executivo.');
   const index = typeof officeId === 'string' ? group.roles.findIndex((entry) => entry.id === officeId) : officeId;
   const role = group.roles[index];
   if (!role) throw new Error('Este cargo já não está disponível.');
@@ -389,9 +389,9 @@ export function appointOffice(group: Group, actorId: string, officeId: string | 
   return saveExecutiveChange(group, { ...group, roles }, 'appointment', now);
 }
 
-export function addOffice(group: Group, actorId: string, name: string, now = new Date().toISOString(), parentRoleId?: string): Group {
+export function addOffice(group: Group, actorId: string, name: string, now = new Date().toISOString(), parentRoleId?: string, administrator?: boolean): Group {
   if (group.model === 'assembly') throw new Error('A Anarquia funciona em assembleia.');
-  if (!canEditExecutive(group, actorId)) throw new Error('O teu perfil só pode consultar o executivo.');
+  if (!canEditExecutive(group, actorId, administrator)) throw new Error('O teu perfil só pode consultar o executivo.');
   const area = name.trim();
   if (!area) throw new Error('Escreve um nome para o cargo.');
 

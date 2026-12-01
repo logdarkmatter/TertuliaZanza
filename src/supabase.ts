@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { normalizedEmail, prepareProfileDetails, profileInitials } from './accounts';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput, Gender } from './accounts';
+import type { Group, GroupInput, Person, Role } from './domain';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -15,11 +16,30 @@ type ProfileRow = {
 };
 
 type ProfileDetails = Omit<ProfileRow, 'id'>;
+export type SharedGroupWorkspace = { groups: Group[]; people: Person[]; isAdmin: boolean };
+export type SharedGroupJoin = { groupId: string; status: 'joined' | 'requested' };
+type GroupIdentifier = { p_group_id: string };
+type AdmissionIdentifier = GroupIdentifier & { p_request_id: string };
 type Database = {
   public: {
     Tables: { profiles: { Row: ProfileRow; Insert: never; Update: Partial<ProfileDetails>; Relationships: [] } };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      tz_group_workspace: { Args: Record<never, never>; Returns: SharedGroupWorkspace };
+      tz_create_group: { Args: GroupIdentifier & { p_input: GroupInput }; Returns: SharedGroupJoin };
+      tz_join_group: { Args: { p_group_id?: string; p_code?: string }; Returns: SharedGroupJoin };
+      tz_vote_on_admission: { Args: AdmissionIdentifier & { p_vote: 'yes' | 'no' }; Returns: unknown };
+      tz_decide_admission: { Args: AdmissionIdentifier & { p_approved: boolean }; Returns: unknown };
+      tz_set_group_archived: { Args: GroupIdentifier & { p_archived: boolean }; Returns: { groupId: string; archived: boolean } };
+      tz_update_group_executive: {
+        Args: GroupIdentifier & { p_roles: Role[]; p_expected_revision: number; p_delegate_id: string | null };
+        Returns: { groupId: string; executiveRevision: number };
+      };
+      tz_update_group_identity: {
+        Args: GroupIdentifier & { p_identity: Partial<Record<'photo' | 'flag' | 'anthem', string | null>> };
+        Returns: { groupId: string };
+      };
+    };
   };
 };
 

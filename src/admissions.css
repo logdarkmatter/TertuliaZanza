@@ -56,6 +56,9 @@
 }
 
 .admission-request__header, .admission-decisions li, .my-admissions a { justify-content: space-between; }
+.admission-request__actions button:disabled { opacity: .6; cursor: wait; }
+.admission-request__status { color: var(--muted); font-size: .89rem; }
+.admission-request__status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .admission-request__person { align-items: center; }
 .admission-request__person h3 { font-size: 1rem; }
 .admission-request__person p, .admission-request__progress p, .admission-request__decision p, .admission-decisions p, .my-admissions p {

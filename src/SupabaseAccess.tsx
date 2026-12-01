@@ -12,6 +12,7 @@ import type { AccountClient } from './supabase';
 
 export type SignedInAccount = {
   profile: AccountProfile;
+  client: AccountClient;
   storageKey: string;
   onSave: (input: AccountProfileInput) => Promise<string | undefined | { notice: string }>;
   onChangePassword: (input: AccountPasswordInput) => Promise<string | undefined>;
@@ -211,6 +212,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
   const profile = { ...profileResult.profile, email: user.email };
   const account: SignedInAccount = {
     profile,
+    client,
     storageKey: `tertulia:prototype:v1:supabase:${project}:${user.id}`,
     onSave: async (input) => {
       try {

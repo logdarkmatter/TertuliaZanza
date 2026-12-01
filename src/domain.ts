@@ -34,7 +34,9 @@ export type Group = {
   flag?: string;
   anthem?: string;
   members: Person[];
+  memberCount?: number;
   roles: Role[];
+  executiveRevision?: number;
   code?: string;
   location?: string;
   event?: { title: string; date: string; location: string };
@@ -103,9 +105,9 @@ export function canManageGroup(group: Group, personId: string): boolean {
     (group.model === 'presidential' && group.governance?.delegateId === personId);
 }
 
-export function canEditExecutive(group: Group, personId: string): boolean {
+export function canEditExecutive(group: Group, personId: string, administrator = isPlatformAdmin(personId)): boolean {
   if (group.archived || group.model === 'assembly') return false;
-  return isPlatformAdmin(personId) || (isGroupMember(group, personId) && getGroupLeaderId(group) === personId);
+  return administrator || (isGroupMember(group, personId) && getGroupLeaderId(group) === personId);
 }
 
 export function canCloseGroup(group: Group, personId: string): boolean {
