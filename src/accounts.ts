@@ -5,7 +5,6 @@ export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
 
 export type AccountProfile = Person & {
   email?: string;
-  location?: string;
   bio?: string;
   birthDate?: string;
   gender?: Gender;
@@ -17,13 +16,12 @@ export type StoredAccount = AccountProfile & { credential?: PasswordCredential }
 export type AccountProfileInput = {
   name: string;
   email: string;
-  location: string;
   bio: string;
   birthDate: string;
   gender: Gender | '';
   nationality: string;
 };
-export type AccountRegistrationInput = Omit<AccountProfileInput, 'location'> & { password: string };
+export type AccountRegistrationInput = AccountProfileInput & { password: string };
 export type AccountPasswordInput = { currentPassword: string; newPassword: string };
 
 const demoAccountId = 'ines-almeida';
@@ -82,7 +80,7 @@ export function isAccountProfile(value: unknown): value is StoredAccount {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const profile = value as Record<string, unknown>;
   return ['id', 'name', 'initials', 'color'].every((key) => typeof profile[key] === 'string') &&
-    ['email', 'location', 'bio', 'birthDate', 'nationality'].every((key) => profile[key] === undefined || typeof profile[key] === 'string') &&
+    ['email', 'bio', 'birthDate', 'nationality'].every((key) => profile[key] === undefined || typeof profile[key] === 'string') &&
     (profile.gender === undefined || isGender(profile.gender)) &&
     (profile.credential === undefined || isCredential(profile.credential));
 }
@@ -122,8 +120,9 @@ export function prepareProfileDetails(input: Pick<AccountProfileInput, 'name' | 
   };
 }
 
-function publicProfile({ credential: _credential, ...profile }: StoredAccount): AccountProfile {
-  return profile;
+function publicProfile(account: StoredAccount): AccountProfile {
+  const { email, bio, birthDate, gender, nationality } = account;
+  return { ...toPerson(account), email, bio, birthDate, gender, nationality };
 }
 
 export function getAccountProfile(state: State, actor: Person): AccountProfile {
@@ -224,7 +223,6 @@ export function updateAccountProfile(state: State, actor: Person, input: Account
     ...details,
     initials: profileInitials(details.name),
     email: validatedEmail(state, input.email, actor.id),
-    location: input.location.trim() || undefined,
   };
   const credential = state.profiles?.find((entry) => entry.id === actor.id)?.credential;
   return { state: saveProfile(updateGroupMemberIdentity(state, profile), { ...profile, credential }), profile };

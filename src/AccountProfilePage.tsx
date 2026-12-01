@@ -30,7 +30,6 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
   const fields = draft ?? {
     name: profile.name,
     email: profile.email ?? '',
-    location: profile.location ?? '',
     bio: profile.bio ?? '',
     birthDate: profile.birthDate ?? '',
     gender: profile.gender ?? '',
@@ -84,10 +83,6 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
             <GenderField value={fields.gender} onChange={(value) => updateField('gender', value)} />
           </div>
           <NationalityField value={fields.nationality} onChange={(value) => updateField('nationality', value)} />
-          <label>Localidade
-            <input type="text" name="location" autoComplete="address-level2" value={fields.location}
-              onChange={(event) => updateField('location', event.target.value)} />
-          </label>
           <BioField rows={4} value={fields.bio} onChange={(value) => updateField('bio', value)} />
         </fieldset>
         {error && <p className="account-form__error" role="alert">{error}</p>}

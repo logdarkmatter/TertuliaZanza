@@ -11,7 +11,6 @@ type ProfileRow = {
   birth_date: string;
   gender: Gender;
   nationality: string;
-  location: string | null;
   bio: string | null;
 };
 
@@ -45,7 +44,7 @@ type Database = {
 
 export type AccountClient = SupabaseClient<Database>;
 
-const profileColumns = 'id,display_name,birth_date,gender,nationality,location,bio';
+const profileColumns = 'id,display_name,birth_date,gender,nationality,bio';
 
 function getAccountConfiguration():
   { mode: 'demo' } | { mode: 'unconfigured' } | { mode: 'supabase'; client: AccountClient; project: string } {
@@ -106,12 +105,11 @@ function profileFromRow(row: ProfileRow, email?: string): AccountProfile {
     birthDate: row.birth_date,
     gender: row.gender,
     nationality: row.nationality,
-    location: row.location ?? undefined,
     bio: row.bio ?? undefined,
   };
 }
 
-function profileDetails(input: AccountProfileInput | AccountRegistrationInput) {
+function profileDetails(input: AccountProfileInput): ProfileDetails {
   const details = prepareProfileDetails(input);
   return {
     display_name: details.name,
@@ -151,7 +149,7 @@ export async function registerSupabaseAccount(client: AccountClient, input: Acco
 export async function saveSupabaseProfile(
   client: AccountClient, profile: AccountProfile, input: AccountProfileInput, onSaved: (profile: AccountProfile) => void,
 ) {
-  const patch: ProfileDetails = { ...profileDetails(input), location: input.location.trim() || null };
+  const patch = profileDetails(input);
   const email = normalizedEmail(input.email);
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) return 'Escreve um endereço de e-mail válido.';
 

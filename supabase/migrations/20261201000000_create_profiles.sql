@@ -4,7 +4,6 @@ create table public.profiles (
   birth_date date not null,
   gender text not null,
   nationality text not null,
-  location text,
   bio text,
 
   constraint profiles_display_name_not_blank check (display_name ~ '[^[:space:]]'),
@@ -34,8 +33,8 @@ create table public.profiles (
 alter table public.profiles enable row level security;
 
 revoke all on table public.profiles from public, anon, authenticated;
-grant select (id, display_name, birth_date, gender, nationality, location, bio) on table public.profiles to authenticated;
-grant update (display_name, birth_date, gender, nationality, location, bio) on table public.profiles to authenticated;
+grant select (id, display_name, birth_date, gender, nationality, bio) on table public.profiles to authenticated;
+grant update (display_name, birth_date, gender, nationality, bio) on table public.profiles to authenticated;
 
 create policy profiles_select_own on public.profiles
   for select to authenticated
