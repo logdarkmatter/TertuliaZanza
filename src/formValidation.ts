@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FocusEvent } from 'react';
 
 export function useFormValidation<Name extends string>(errors: Partial<Record<Name, string>>) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -16,7 +17,12 @@ export function useFormValidation<Name extends string>(errors: Partial<Record<Na
   function field(name: Name) {
     return {
       error: attempts > 0 || visited[name] ? errors[name] : undefined,
-      onBlur: () => setVisited((current) => current[name] ? current : { ...current, [name]: true }),
+      onBlur: (event?: FocusEvent<HTMLElement>) => {
+        const nextControl = event?.relatedTarget;
+        // Let submit reveal errors without moving the button while it is being clicked.
+        if (nextControl instanceof HTMLButtonElement && nextControl.type === 'submit' && nextControl.form === formRef.current) return;
+        setVisited((current) => current[name] ? current : { ...current, [name]: true });
+      },
     };
   }
 
