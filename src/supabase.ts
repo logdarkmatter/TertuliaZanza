@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { normalizedEmail, prepareProfileDetails, profileInitials } from './accounts';
+import { getEmailError, normalizedEmail, prepareProfileDetails, profileInitials } from './accounts';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput, Gender } from './accounts';
 import { validatePasswordStrength } from './passwords';
 import type { Group, GroupInput, Person, Role } from './domain';
@@ -154,7 +154,8 @@ export async function saveSupabaseProfile(
 ) {
   const patch = profileDetails(input);
   const email = normalizedEmail(input.email);
-  if (!/^[^\s@]+@[^\s@]+$/.test(email)) return 'Escreve um endereço de e-mail válido.';
+  const invalidEmail = getEmailError(email);
+  if (invalidEmail) return invalidEmail;
 
   const { data, error } = await client.from('profiles').update(patch).eq('id', profile.id).select(profileColumns).single();
   if (error) return 'Não foi possível guardar os dados do perfil.';

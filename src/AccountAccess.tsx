@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LogIn, UserRoundPlus } from 'lucide-react';
-import { BioField, BirthDateField, GenderField, NationalityField, PasswordField } from './AccountFields';
+import { BioField, BirthDateField, FieldError, FieldLabel, GenderField, NationalityField, PasswordField } from './AccountFields';
 import type { AccountRegistrationInput } from './accounts';
-import { validatePasswordStrength } from './passwords';
+import { getEmailError, getNewPasswordError, getPasswordConfirmationError, getProfileInputErrors, useAccountValidation } from './accountValidation';
 import './account.css';
 
 type AccountAccessProps = {
@@ -28,10 +28,22 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const nameId = useId();
+  const emailId = useId();
   const hintId = useId();
   const hint = isDemo
     ? 'Usa dados de teste. A conta de demonstração fica neste navegador.'
     : isRegister && !notice ? 'Usa um endereço de e-mail a que tenhas acesso.' : undefined;
+  const passwordRequired = isRegister || !isDemo;
+  const validation = useAccountValidation({
+    ...(isRegister ? getProfileInputErrors(fields) : { email: getEmailError(fields.email) }),
+    password: isRegister ? getNewPasswordError(fields.password)
+      : passwordRequired && !fields.password ? 'Escreve a tua palavra-passe.' : undefined,
+    passwordConfirmation: isRegister ? getPasswordConfirmationError(fields.password, confirmation) : undefined,
+  });
+  const nameField = validation.field('name');
+  const emailField = validation.field('email');
+  const emailDescription = [emailField.error && `${emailId}-error`, hint && hintId].filter(Boolean).join(' ');
 
   useEffect(() => {
     if (notice) noticeRef.current?.focus();
@@ -45,17 +57,8 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (isRegister && fields.password !== confirmation) {
-      setError('As palavras-passe não coincidem.');
-      return;
-    }
-    const validation = isRegister ? validatePasswordStrength(fields.password) : undefined;
-    if (validation) {
-      setError(validation);
-      return;
-    }
-
     setError(undefined);
+    if (!validation.check()) return;
     setPending(true);
     try {
       const result = isRegister ? await onRegister(fields) : await onLogin(fields.email, fields.password);
@@ -88,33 +91,40 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword
           <a className="button button--primary" href={loginHref}>Ir para o início de sessão</a>
         </div>
       ) : (
-        <form className="account-form" onSubmit={submit}>
+        <form className="account-form" ref={validation.formRef} onSubmit={submit} noValidate>
           <fieldset className="account-form__fields" disabled={pending} aria-busy={pending}>
             {isRegister && (
-              <label>Nome
-                <input type="text" name="name" autoComplete="name" value={fields.name} required
+              <div className="account-form__field">
+                <FieldLabel htmlFor={nameId} required>Nome</FieldLabel>
+                <input id={nameId} type="text" name="name" autoComplete="name" value={fields.name} required onBlur={nameField.onBlur}
+                  aria-invalid={nameField.error ? true : undefined} aria-describedby={nameField.error ? `${nameId}-error` : undefined}
                   onChange={(event) => updateField('name', event.target.value)} />
-              </label>
+                <FieldError id={`${nameId}-error`} error={nameField.error} />
+              </div>
             )}
-            <label>E-mail
-              <input type="email" name="email" autoComplete={isRegister ? 'email' : 'username'} value={fields.email} required
-                aria-describedby={hint ? hintId : undefined} onChange={(event) => updateField('email', event.target.value)} />
-            </label>
+            <div className="account-form__field">
+              <FieldLabel htmlFor={emailId} required>E-mail</FieldLabel>
+              <input id={emailId} type="email" name="email" autoComplete={isRegister ? 'email' : 'username'} value={fields.email}
+                required onBlur={emailField.onBlur} aria-invalid={emailField.error ? true : undefined}
+                aria-describedby={emailDescription || undefined} onChange={(event) => updateField('email', event.target.value)} />
+              <FieldError id={`${emailId}-error`} error={emailField.error} />
+            </div>
             {isRegister && (
               <>
                 <div className="account-form__columns">
-                  <BirthDateField value={fields.birthDate} onChange={(value) => updateField('birthDate', value)} />
-                  <GenderField value={fields.gender} onChange={(value) => updateField('gender', value)} />
+                  <BirthDateField {...validation.field('birthDate')} value={fields.birthDate} onChange={(value) => updateField('birthDate', value)} />
+                  <GenderField {...validation.field('gender')} value={fields.gender} onChange={(value) => updateField('gender', value)} />
                 </div>
-                <NationalityField value={fields.nationality} onChange={(value) => updateField('nationality', value)} />
+                <NationalityField {...validation.field('nationality')} value={fields.nationality} onChange={(value) => updateField('nationality', value)} />
                 <BioField rows={3} value={fields.bio} onChange={(value) => updateField('bio', value)} />
               </>
             )}
             <PasswordField label="Palavra-passe" name="password" autoComplete={isRegister ? 'new-password' : 'current-password'}
-              value={fields.password} required={isRegister || !isDemo} showGuidance={isRegister} onChange={(value) => updateField('password', value)} />
+              {...validation.field('password')} value={fields.password} required={passwordRequired}
+              showGuidance={isRegister} onChange={(value) => updateField('password', value)} />
             {isRegister && (
               <PasswordField label="Confirmar palavra-passe" name="passwordConfirmation" autoComplete="new-password" value={confirmation}
-                required onChange={(value) => { setConfirmation(value); setError(undefined); }} />
+                {...validation.field('passwordConfirmation')} required onChange={(value) => { setConfirmation(value); setError(undefined); }} />
             )}
             {!isRegister && onForgotPassword && (
               <button type="button" className="button button--quiet" onClick={onForgotPassword}>Esqueci-me da palavra-passe</button>

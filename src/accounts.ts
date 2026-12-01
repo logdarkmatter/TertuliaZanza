@@ -36,6 +36,14 @@ export function normalizedEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+export function getEmailError(email: string): string | undefined {
+  const address = normalizedEmail(email);
+  if (!address) return 'Escreve o teu e-mail.';
+  if (!/^[^\s@]+@[a-z\d](?:[a-z\d-]*[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]*[a-z\d])?)*$/.test(address)) {
+    return 'Escreve um endereço de e-mail válido.';
+  }
+}
+
 function normalizedName(name: string): string {
   const displayName = name.trim();
   if (!displayName) throw new Error('Escreve o teu nome.');
@@ -43,8 +51,9 @@ function normalizedName(name: string): string {
 }
 
 function validatedEmail(state: State, email: string, accountId?: string): string {
+  const error = getEmailError(email);
+  if (error) throw new Error(error);
   const address = normalizedEmail(email);
-  if (!/^[^\s@]+@[^\s@]+$/.test(address)) throw new Error('Escreve um endereço de e-mail válido.');
 
   if ((address === demoEmail && accountId !== demoAccountId) || state.profiles?.some((profile) => (
     profile.id !== accountId && profile.email && normalizedEmail(profile.email) === address

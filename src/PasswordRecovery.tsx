@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import { PasswordField } from './AccountFields';
-import { validatePasswordStrength } from './passwords';
+import { FieldError, FieldLabel, PasswordField } from './AccountFields';
+import { getEmailError, getNewPasswordError, getPasswordConfirmationError, useAccountValidation } from './accountValidation';
 
 type RecoveryProps =
   | { stage: 'unavailable' | 'invalid'; onBack: () => void }
@@ -13,29 +13,32 @@ export function PasswordRecovery(props: RecoveryProps) {
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string>();
+  const emailId = useId();
+  const emailErrorId = `${emailId}-error`;
   const { stage, onBack } = props;
   const resetting = stage === 'reset';
   const unavailable = stage === 'unavailable';
   const invalid = stage === 'invalid';
+  const validation = useAccountValidation({
+    email: stage === 'request' ? getEmailError(value) : undefined,
+    newPassword: resetting ? getNewPasswordError(value) : undefined,
+    confirmation: resetting ? getPasswordConfirmationError(value, confirmation) : undefined,
+  });
+  const emailField = validation.field('email');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!('onSubmit' in props) || pending) return;
-    if (resetting) {
-      const validationError = validatePasswordStrength(value)
-        ?? (value !== confirmation ? 'As palavras-passe não coincidem.' : undefined);
-      if (validationError) {
-        setError(validationError);
-        return;
-      }
-    }
-
     setError(undefined);
+    if (!validation.check()) return;
     setPending(true);
     try {
       const message = await props.onSubmit(value);
       if (message) setError(message);
-      else if (!resetting) setSent(true);
+      else {
+        validation.reset();
+        if (!resetting) setSent(true);
+      }
     } catch {
       setError(resetting ? 'Não foi possível guardar a palavra-passe.' : 'Não foi possível pedir a recuperação.');
     } finally {
@@ -55,20 +58,23 @@ export function PasswordRecovery(props: RecoveryProps) {
           </div>
           <div className="account-form">
             {!unavailable && !invalid && !sent && (
-              <form className="account-form" onSubmit={submit}>
+              <form ref={validation.formRef} className="account-form" onSubmit={submit} noValidate>
                 <fieldset className="account-form__fields" disabled={pending} aria-busy={pending}>
                   {resetting ? (
                     <>
                       <PasswordField label="Nova palavra-passe" name="newPassword" autoComplete="new-password" value={value}
-                        onChange={(next) => { setValue(next); setError(undefined); }} required showGuidance />
+                        onChange={(next) => { setValue(next); setError(undefined); }} required showGuidance {...validation.field('newPassword')} />
                       <PasswordField label="Confirmar palavra-passe" name="confirmation" autoComplete="new-password" value={confirmation}
-                        onChange={(next) => { setConfirmation(next); setError(undefined); }} required />
+                        onChange={(next) => { setConfirmation(next); setError(undefined); }} required {...validation.field('confirmation')} />
                     </>
                   ) : (
-                    <label>E-mail
-                      <input type="email" autoComplete="email" name="email" value={value} required
-                        onChange={(event) => { setValue(event.target.value); setError(undefined); }} />
-                    </label>
+                    <div className="account-form__field">
+                      <FieldLabel htmlFor={emailId} required>E-mail</FieldLabel>
+                      <input id={emailId} type="email" autoComplete="email" name="email" value={value} required
+                        aria-invalid={emailField.error ? true : undefined} aria-describedby={emailField.error ? emailErrorId : undefined}
+                        onBlur={emailField.onBlur} onChange={(event) => { setValue(event.target.value); setError(undefined); }} />
+                      <FieldError id={emailErrorId} error={emailField.error} />
+                    </div>
                   )}
                 </fieldset>
                 {error && <p className="account-form__error" role="alert">{error}</p>}

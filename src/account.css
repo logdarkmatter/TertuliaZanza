@@ -41,6 +41,8 @@
 .account-form { gap: .85rem; }
 .account-form__fields { display: grid; gap: .85rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .account-form label { color: var(--ink); font-size: .88rem; font-weight: 700; }
+.account-form__label { display: flex; align-items: baseline; gap: .25rem; }
+.account-form__required { color: var(--danger); font-size: .88rem; font-weight: 700; }
 .account-form input, .account-form select, .account-form textarea {
   display: block;
   width: 100%;
@@ -55,6 +57,7 @@
   font-weight: 500;
 }
 .account-form textarea { resize: vertical; }
+.account-form :is(input, select, textarea)[aria-invalid='true'] { border-color: var(--danger); }
 .account-form__columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));

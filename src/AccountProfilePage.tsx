@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LogOut } from 'lucide-react';
-import { BioField, BirthDateField, GenderField, NationalityField, PasswordField } from './AccountFields';
+import { BioField, BirthDateField, FieldError, FieldLabel, GenderField, NationalityField, PasswordField } from './AccountFields';
+import { getNewPasswordError, getPasswordConfirmationError, getProfileInputErrors, useAccountValidation } from './accountValidation';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput } from './accounts';
-import { validatePasswordStrength } from './passwords';
 import type { Group } from './domain';
 import { getCover } from './domain';
 import { getNationalityCode } from './nationalities';
@@ -29,8 +29,11 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState(false);
+  const nameId = useId();
   const emailId = useId();
-  const emailHintId = useId();
+  const nameErrorId = `${nameId}-error`;
+  const emailErrorId = `${emailId}-error`;
+  const emailHintId = `${emailId}-hint`;
   const fields = draft ?? {
     name: profile.name,
     email: profile.email ?? '',
@@ -39,6 +42,12 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
     gender: profile.gender ?? '',
     nationality: getNationalityCode(profile.nationality ?? ''),
   };
+  const fieldErrors = getProfileInputErrors(fields);
+  const validation = useAccountValidation(fieldErrors);
+  const nameField = validation.field('name');
+  const emailField = validation.field('email');
+  const emailDescriptions = [!isDemo ? emailHintId : undefined, emailField.error ? emailErrorId : undefined].filter(Boolean).join(' ');
+  const valid = !Object.values(fieldErrors).some(Boolean);
 
   function updateField<Key extends keyof AccountProfileInput>(key: Key, value: AccountProfileInput[Key]) {
     setDraft({ ...fields, [key]: value });
@@ -51,6 +60,7 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
     if (pending) return;
     setError(undefined);
     setNotice(undefined);
+    if (!validation.check()) return;
     setPending(true);
     try {
       const result = await onSave(fields);
@@ -59,6 +69,7 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
         return;
       }
       setDraft(undefined);
+      validation.reset();
       setNotice(result?.notice ?? 'Perfil atualizado.');
     } catch {
       setError('Não foi possível guardar as alterações. Tenta novamente.');
@@ -70,28 +81,33 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
   return (
     <section className="account-profile__card" aria-labelledby="profile-details-title">
       <h2 id="profile-details-title">Dados do perfil</h2>
-      <form className="account-form" onSubmit={submit}>
+      <form ref={validation.formRef} className="account-form" onSubmit={submit} noValidate>
         <fieldset className="account-form__fields" disabled={pending} aria-busy={pending}>
-          <label>Nome
-            <input type="text" name="name" autoComplete="name" value={fields.name} required
-              onChange={(event) => updateField('name', event.target.value)} />
-          </label>
           <div className="account-form__field">
-            <label htmlFor={emailId}>E-mail</label>
+            <FieldLabel htmlFor={nameId} required>Nome</FieldLabel>
+            <input id={nameId} type="text" name="name" autoComplete="name" value={fields.name} required
+              aria-invalid={nameField.error ? true : undefined} aria-describedby={nameField.error ? nameErrorId : undefined}
+              onBlur={nameField.onBlur} onChange={(event) => updateField('name', event.target.value)} />
+            <FieldError id={nameErrorId} error={nameField.error} />
+          </div>
+          <div className="account-form__field">
+            <FieldLabel htmlFor={emailId} required>E-mail</FieldLabel>
             <input id={emailId} type="email" name="email" autoComplete="email" value={fields.email} required
-              aria-describedby={isDemo ? undefined : emailHintId} onChange={(event) => updateField('email', event.target.value)} />
+              aria-invalid={emailField.error ? true : undefined} aria-describedby={emailDescriptions || undefined}
+              onBlur={emailField.onBlur} onChange={(event) => updateField('email', event.target.value)} />
+            <FieldError id={emailErrorId} error={emailField.error} />
             {!isDemo && <p className="account-form__hint" id={emailHintId}>Confirma a alteração por e-mail para começares a usar o novo endereço.</p>}
           </div>
           <div className="account-form__columns">
-            <BirthDateField value={fields.birthDate} onChange={(value) => updateField('birthDate', value)} />
-            <GenderField value={fields.gender} onChange={(value) => updateField('gender', value)} />
+            <BirthDateField value={fields.birthDate} {...validation.field('birthDate')} onChange={(value) => updateField('birthDate', value)} />
+            <GenderField value={fields.gender} {...validation.field('gender')} onChange={(value) => updateField('gender', value)} />
           </div>
-          <NationalityField value={fields.nationality} onChange={(value) => updateField('nationality', value)} />
+          <NationalityField value={fields.nationality} {...validation.field('nationality')} onChange={(value) => updateField('nationality', value)} />
           <BioField rows={4} value={fields.bio} onChange={(value) => updateField('bio', value)} />
         </fieldset>
         {error && <p className="account-form__error" role="alert">{error}</p>}
         <p className="account-form__status" role="status">{pending ? 'A guardar as alterações…' : notice}</p>
-        <button type="submit" className="button button--primary" disabled={pending || !draft}>Guardar alterações</button>
+        <button type="submit" className="button button--primary" disabled={pending || (!draft && valid)}>Guardar alterações</button>
       </form>
     </section>
   );
@@ -104,6 +120,11 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
+  const validation = useAccountValidation({
+    currentPassword: hasPassword && !currentPassword ? 'Introduz a palavra-passe atual.' : undefined,
+    newPassword: getNewPasswordError(newPassword),
+    newPasswordConfirmation: getPasswordConfirmationError(newPassword, confirmation),
+  });
 
   function updatePassword(setPassword: (value: string) => void, value: string) {
     setPassword(value);
@@ -114,18 +135,9 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (newPassword !== confirmation) {
-      setError('As palavras-passe não coincidem.');
-      return;
-    }
-    const validation = validatePasswordStrength(newPassword);
-    if (validation) {
-      setError(validation);
-      return;
-    }
-
     setError(undefined);
     setSaved(false);
+    if (!validation.check()) return;
     setPending(true);
     try {
       const result = await onChangePassword({ currentPassword, newPassword });
@@ -134,6 +146,7 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
         setCurrentPassword('');
         setNewPassword('');
         setConfirmation('');
+        validation.reset();
         setSaved(true);
       }
     } catch {
@@ -147,16 +160,16 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
     <section className="account-profile__card" aria-labelledby="profile-password-title">
       <h2 id="profile-password-title">{hasPassword ? 'Alterar palavra-passe' : 'Definir palavra-passe'}</h2>
       {isDemo && <p className="account-form__hint">Usa uma palavra-passe de teste.</p>}
-      <form className="account-form" onSubmit={submit}>
+      <form ref={validation.formRef} className="account-form" onSubmit={submit} noValidate>
         <fieldset className="account-form__fields" disabled={pending} aria-busy={pending}>
           {hasPassword && (
             <PasswordField label="Palavra-passe atual" name="currentPassword" autoComplete="current-password" value={currentPassword}
-              required onChange={(value) => updatePassword(setCurrentPassword, value)} />
+              required {...validation.field('currentPassword')} onChange={(value) => updatePassword(setCurrentPassword, value)} />
           )}
           <PasswordField label="Nova palavra-passe" name="newPassword" autoComplete="new-password" value={newPassword}
-            required showGuidance onChange={(value) => updatePassword(setNewPassword, value)} />
+            required showGuidance {...validation.field('newPassword')} onChange={(value) => updatePassword(setNewPassword, value)} />
           <PasswordField label="Confirmar nova palavra-passe" name="newPasswordConfirmation" autoComplete="new-password"
-            value={confirmation} required onChange={(value) => updatePassword(setConfirmation, value)} />
+            value={confirmation} required {...validation.field('newPasswordConfirmation')} onChange={(value) => updatePassword(setConfirmation, value)} />
         </fieldset>
         {error && <p className="account-form__error" role="alert">{error}</p>}
         <p className="account-form__status" role="status">{pending ? 'A guardar a palavra-passe…' : saved && 'Palavra-passe atualizada.'}</p>
