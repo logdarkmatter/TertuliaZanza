@@ -256,7 +256,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
       {joined && !children && (
         <>
           {overviewActions}
-          <GroupIdentitySection key={`${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} />
+          <GroupIdentitySection key={`identity:${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} />
 
           <div className="group-detail__grid">
             <GroupMembers group={group} actorId={actor.id} />
@@ -278,7 +278,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
               </p>
             </section>
           )}
-          {onCloseGroup && <GroupClosure key={`${group.id}:${actor.id}`} name={group.name} onCloseGroup={onCloseGroup} />}
+          {onCloseGroup && <GroupClosure key={`closure:${group.id}:${actor.id}`} name={group.name} onCloseGroup={onCloseGroup} />}
         </>
       )}
     </article>
