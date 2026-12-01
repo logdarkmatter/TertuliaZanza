@@ -16,7 +16,7 @@ async function resizeAvatar(file: File) {
   if (!supportedFormats.includes(file.type)) throw new Error('Escolhe uma imagem JPEG, PNG, WebP ou AVIF.');
   if (!file.size || file.size > uploadLimit) throw new Error('Escolhe uma imagem com até 10 MB.');
 
-  const bitmap = await createImageBitmap(file).catch(() => undefined);
+  const bitmap = await Promise.resolve().then(() => createImageBitmap(file)).catch(() => undefined);
   if (!bitmap) throw new Error('Não foi possível abrir esta imagem.');
   const canvas = document.createElement('canvas');
   const side = Math.min(bitmap.width, bitmap.height);
@@ -33,7 +33,7 @@ async function resizeAvatar(file: File) {
   const image = webp?.type === 'image/webp' && webp.size <= avatarLimit
     ? webp
     : await encodeAvatar(canvas, 'image/jpeg', .72);
-  if (!image || image.type !== 'image/webp' && image.type !== 'image/jpeg' || image.size > avatarLimit) {
+  if (!image || !['image/webp', 'image/jpeg'].includes(image.type) || image.size > avatarLimit) {
     throw new Error('Não foi possível reduzir a fotografia. Escolhe outra imagem.');
   }
   return image;
@@ -65,29 +65,28 @@ export function useAccountAvatar(userId?: string, client?: AccountClient) {
     : !client && localKey ? readDemoAvatar(localKey) : undefined;
 
   useEffect(() => {
-    if (!path) return;
-    if (!client && localKey) {
-      function sync(event: StorageEvent) {
+    if (!path || !localKey) return;
+    if (!client) {
+      const sync = (event: StorageEvent) => {
         if (event.storageArea === window.localStorage && (event.key === localKey || event.key === null)) {
-          setAvatar({ path: path!, url: readDemoAvatar(localKey!) });
+          setAvatar({ path, url: readDemoAvatar(localKey) });
         }
-      }
+      };
       setAvatar({ path, url: readDemoAvatar(localKey) });
       window.addEventListener('storage', sync);
       return () => window.removeEventListener('storage', sync);
     }
-    if (!client) return;
-
     let active = true;
     let timeout: number | undefined;
-    async function refreshUrl() {
+    const refreshUrl = async () => {
       const currentRevision = revision.current;
-      const result = await client!.storage.from(avatarBucket).createSignedUrl(path!, signedUrlLifetime).catch(() => undefined);
+      const result = await client.storage.from(avatarBucket).createSignedUrl(path, signedUrlLifetime, { cacheNonce: String(Date.now()) })
+        .catch(() => undefined);
       if (!active || currentRevision !== revision.current) return;
       const url = result?.data?.signedUrl;
       setAvatar({ path: path!, url });
       if (url) timeout = window.setTimeout(() => void refreshUrl(), (signedUrlLifetime - 300) * 1000);
-    }
+    };
     void refreshUrl();
     return () => {
       active = false;
@@ -97,10 +96,16 @@ export function useAccountAvatar(userId?: string, client?: AccountClient) {
 
   async function saveAvatar(file?: File) {
     if (!path || !localKey) return 'Inicia sessão para alterares a fotografia.';
-    revision.current += 1;
+    let image: Blob | undefined;
+    let preview: string | undefined;
     try {
-      const image = file ? await resizeAvatar(file) : undefined;
-      const preview = image ? await readDataUrl(image) : undefined;
+      image = file ? await resizeAvatar(file) : undefined;
+      preview = image ? await readDataUrl(image) : undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Não foi possível preparar a fotografia.';
+    }
+
+    try {
       if (client) {
         const { data: session } = await client.auth.getSession();
         if (session.session?.user.id !== userId) return 'Volta a iniciar sessão para alterares a fotografia.';
@@ -113,9 +118,10 @@ export function useAccountAvatar(userId?: string, client?: AccountClient) {
       } else {
         window.localStorage.removeItem(localKey);
       }
+      revision.current += 1;
       setAvatar({ path, url: preview });
-    } catch (error) {
-      return error instanceof Error ? error.message : 'Não foi possível guardar a fotografia.';
+    } catch {
+      return 'Não foi possível guardar a fotografia. Tenta novamente.';
     }
   }
 
