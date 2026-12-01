@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { LogIn, UserRoundPlus } from 'lucide-react';
 import { BioField, BirthDateField, GenderField, NationalityField, PasswordField } from './AccountFields';
 import type { AccountRegistrationInput } from './accounts';
+import { validatePasswordStrength } from './passwords';
 import './account.css';
 
 type AccountAccessProps = {
@@ -10,13 +11,14 @@ type AccountAccessProps = {
   isDemo?: boolean;
   onLogin: (email: string, password: string) => Promise<string | undefined>;
   onRegister: (input: AccountRegistrationInput) => Promise<string | undefined | { notice: string }>;
+  onForgotPassword?: () => void;
   onDemo?: () => void;
   onBack?: () => void;
   loginHref?: string;
   registerHref?: string;
 };
 
-function AccessForm({ mode, isDemo = true, onLogin, onRegister, onDemo, loginHref = '#/login', registerHref = '#/register' }: Omit<AccountAccessProps, 'onBack'>) {
+function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword, onDemo, loginHref = '#/login', registerHref = '#/register' }: Omit<AccountAccessProps, 'onBack'>) {
   const isRegister = mode === 'register';
   const [fields, setFields] = useState<AccountRegistrationInput>({
     name: '', email: '', birthDate: '', gender: '', nationality: '', bio: '', password: '',
@@ -45,6 +47,11 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onDemo, loginHre
     if (pending) return;
     if (isRegister && fields.password !== confirmation) {
       setError('As palavras-passe não coincidem.');
+      return;
+    }
+    const validation = isRegister ? validatePasswordStrength(fields.password) : undefined;
+    if (validation) {
+      setError(validation);
       return;
     }
 
@@ -108,6 +115,9 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onDemo, loginHre
             {isRegister && (
               <PasswordField label="Confirmar palavra-passe" name="passwordConfirmation" autoComplete="new-password" value={confirmation}
                 required onChange={(value) => { setConfirmation(value); setError(undefined); }} />
+            )}
+            {!isRegister && onForgotPassword && (
+              <button type="button" className="button button--quiet" onClick={onForgotPassword}>Esqueci-me da palavra-passe</button>
             )}
           </fieldset>
           {error && <p className="account-form__error" role="alert">{error}</p>}

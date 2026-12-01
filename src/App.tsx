@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   BookOpen, CalendarDays, Check, ChevronRight, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
 import { AccountProfilePage } from './AccountProfilePage';
+import { useAccountAvatar } from './accountAvatar';
 import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { getEventAgendaPeriod, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
@@ -20,6 +21,7 @@ import { ElectionSummary } from './ElectionSummary';
 import { ElectionsPanel } from './ElectionsPanel';
 import { ExecutivePanel } from './ExecutivePanel';
 import { GroupRulesPanel } from './GroupRulesPanel';
+import { AvatarImage } from './ProfileAvatar';
 import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
 import {
   canCloseGroup, closeGroup, createGroup, currentUser, formatModel, getCover, getDemoPeople, isGroupMember, isPlatformAdmin, joinByCode, joinGroup,
@@ -32,6 +34,7 @@ import { accountConfiguration } from './supabase';
 import type { SharedGroupJoin } from './supabase';
 import { AccountStatus, SupabaseAccess } from './SupabaseAccess';
 import type { SignedInAccount } from './SupabaseAccess';
+import { useAccountTheme } from './theme';
 
 type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'profile';
 type AccessMode = 'login' | 'register';
@@ -47,8 +50,6 @@ type HostedAdmission = {
 };
 const profileSessionKey = 'tertulia:demo-profile';
 const signedOutProfile = 'signed-out';
-const themeStorageKey = 'tertulia:theme';
-type Theme = 'light' | 'dark';
 
 const navigation = [
   { page: 'home', href: '#/', label: 'Os meus grupos', icon: LayoutGrid },
@@ -140,17 +141,18 @@ function sharedWriteError(error: SharedWriteError | null, fallback: string) {
   return error && (error.code === '22023' || error.code === '42501' || error.code === '40001') ? error.message : fallback;
 }
 
-function Avatar({ person, size = 'small' }: { person: Person; size?: 'small' | 'profile' }) {
+function Avatar({ person, size = 'small', url }: { person: Person; size?: 'small' | 'profile'; url?: string }) {
   return (
     <span className={`avatar avatar--${size}`} style={{ backgroundColor: person.color }} aria-hidden="true">
       {person.initials}
+      <AvatarImage url={url} />
     </span>
   );
 }
 
-function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProfileChange, administrator, isHosted }: {
+function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProfileChange, administrator, isHosted, avatarUrl }: {
   groups: Group[]; route: Route; open: boolean; onCreate: () => void; onClose: () => void;
-  actor: Person; people: Person[]; onProfileChange: (id: string) => void; administrator: boolean; isHosted: boolean;
+  actor: Person; people: Person[]; onProfileChange: (id: string) => void; administrator: boolean; isHosted: boolean; avatarUrl?: string;
 }) {
   return (
     <aside className={`sidebar${open ? ' sidebar--open' : ''}`} id="sidebar">
@@ -195,7 +197,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
       <div className="sidebar__profile">
         {people.some((person) => person.id === actor.id) ? (
           <>
-            <Avatar person={actor} size="profile" />
+            <Avatar person={actor} size="profile" url={avatarUrl} />
             <div className="sidebar__profile-select">
               <label htmlFor="demo-profile">Perfil de demonstração</label>
               <select id="demo-profile" value={actor.id} onChange={(event) => onProfileChange(event.target.value)}>
@@ -205,7 +207,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
           </>
         ) : (
           <a className="sidebar__account" href="#/profile" onClick={onClose} aria-label={`Perfil de ${actor.name}`}>
-            <Avatar person={actor} size="profile" />
+            <Avatar person={actor} size="profile" url={avatarUrl} />
             <span><strong>{actor.name}</strong><span>{isHosted ? 'A minha conta' : 'Conta de teste'}</span></span>
           </a>
         )}
@@ -423,7 +425,6 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const [browserFeatures, setBrowserFeatures] = useState(() => readBrowserGroupFeatures(featureStorageKey));
   const [demoState, setState] = useState(() => account ? { groups: [] } : loadState());
   const [actorId, setActorId] = useState(() => account ? null : readAccountSession(demoState));
-  const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   const [route, setRoute] = useState(readRoute);
   const [dialog, setDialog] = useState<'create' | 'join' | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -444,7 +445,6 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   useEffect(() => {
     function syncStorage(event: StorageEvent) {
       if (event.storageArea !== window.localStorage) return;
-      if (event.key === themeStorageKey || event.key === null) setTheme(event.newValue === 'dark' ? 'dark' : 'light');
       if (featureStorageKey) {
         if (event.key === featureStorageKey || event.key === null) setBrowserFeatures(readBrowserGroupFeatures(featureStorageKey));
       } else if (event.key === prototypeStorageKey || event.key === null) {
@@ -454,11 +454,6 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     window.addEventListener('storage', syncStorage);
     return () => window.removeEventListener('storage', syncStorage);
   }, [featureStorageKey]);
-
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111c16' : '#f8faf5');
-  }, [theme]);
 
   useEffect(() => {
     const deadline = getNextElectionDeadline(demoState.groups);
@@ -509,6 +504,13 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const activeActor: Person | undefined = account
     ? { id: account.profile.id, name: account.profile.name, initials: account.profile.initials, color: account.profile.color }
     : people.find((person) => person.id === actorId);
+  const { theme, toggleTheme, themePending } = useAccountTheme({
+    accountKey: account ? `${account.storageKey}:theme` : activeActor ? `tertulia:theme:demo:${activeActor.id}` : undefined,
+    remoteTheme: account?.theme,
+    saveRemoteTheme: account?.onSaveTheme,
+    useLegacyDemoTheme: !account && activeActor?.id === currentUser.id,
+  });
+  const { avatarUrl, saveAvatar } = useAccountAvatar(activeActor?.id, account?.client);
   const demoShortcutAvailable = !hasAccountPassword(demoState, currentUser.id);
   const accessMode = !account && (route.page === 'login' || route.page === 'register') ? route.page : undefined;
   const nextAfterAccess = !activeActor || accessMode ? destinationAfterAccess(route) : undefined;
@@ -584,10 +586,9 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const ThemeIcon = theme === 'dark' ? Sun : Moon;
   const themeLabel = theme === 'dark' ? 'Modo claro' : 'Modo escuro';
 
-  function toggleTheme() {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    try { window.localStorage.setItem(themeStorageKey, next); } catch { /* The preference still applies in this tab. */ }
+  async function changeTheme() {
+    const error = await toggleTheme();
+    if (error) setToast({ text: error, error: true });
   }
 
   function changeProfile(id: string) {
@@ -796,7 +797,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
         document.getElementById('content')?.focus();
       }}>Saltar para o conteúdo</a>
       <Sidebar groups={groups} route={route} open={sidebarOpen} onCreate={openCreate} onClose={() => setSidebarOpen(false)}
-        actor={actor} people={demoPeople} onProfileChange={changeProfile} administrator={administrator} isHosted={!!account} />
+        actor={actor} people={demoPeople} onProfileChange={changeProfile} administrator={administrator} isHosted={!!account} avatarUrl={avatarUrl} />
       {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
       <div className="app-main">
         <header className="topbar">
@@ -809,7 +810,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           </div>
           <div className="topbar__actions">
             <button className="button button--quiet topbar__theme" type="button" title={`Ativar ${themeLabel.toLowerCase()}`}
-              aria-label={`Ativar ${themeLabel.toLowerCase()}`} onClick={toggleTheme}>
+              aria-label={`Ativar ${themeLabel.toLowerCase()}`} disabled={themePending} onClick={() => void changeTheme()}>
               <ThemeIcon size={17} strokeWidth={1.8} aria-hidden="true" /> <span>{themeLabel}</span>
             </button>
             <AccountNotifications key={actor.id} groups={groups} actor={actor} />
@@ -819,7 +820,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
               <span className="topbar__join-label--compact" aria-hidden="true">Código</span>
             </button>
             <a className="topbar__account" href="#/profile" aria-label="Abrir o meu perfil" title="O meu perfil">
-              <Avatar person={actor} />
+              <Avatar person={actor} url={avatarUrl} />
             </a>
           </div>
         </header>
@@ -834,7 +835,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           </>}
           {route.page === 'profile' && <AccountProfilePage key={actor.id} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
             hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
-            onSave={account?.onSave ?? saveProfile} onLogout={account?.onLogout ?? signOut} />}
+            onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut} />}
           {route.page === 'admin' && (administrator ? (
             <AdminPanel groups={state.groups} people={people} actor={actor} isHosted={!!account}
               onSetArchived={account ? (entry, archived) => setSharedGroupArchived(entry, archived, archived ? 'Grupo arquivado.' : 'Grupo reativado.') : undefined}

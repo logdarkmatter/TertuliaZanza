@@ -21,6 +21,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    1. [20261201000000_create_profiles.sql](supabase/migrations/20261201000000_create_profiles.sql) sets up account profiles and the signup trigger.
    2. [20261201001000_create_shared_groups.sql](supabase/migrations/20261201001000_create_shared_groups.sql) adds group storage, membership and administration tables, and group management functions.
    3. [20261201002000_add_group_admissions.sql](supabase/migrations/20261201002000_add_group_admissions.sql) adds the join, admission vote, and final decision functions.
+   4. [20261201004000_add_profile_avatars.sql](supabase/migrations/20261201004000_add_profile_avatars.sql) creates the private avatar bucket and allows each authenticated account to manage its own avatar.
 
    ```sh
    supabase login
@@ -45,6 +46,12 @@ Use the app's registration form, which supplies the required profile details. Ve
 ### Temporary pilot before SMTP
 
 In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off for the pilot and save. A successful registration signs the user in immediately. Treat pilot email addresses as self-reported. Supabase marks them as confirmed without sending a verification email. After custom SMTP is ready, turn **Confirm email** back on and test the confirmation link with a fresh registration. [Supabase Auth configuration](https://supabase.com/docs/guides/auth/general-configuration)
+
+### Enable password recovery
+
+After configuring custom SMTP, add `https://your-app.vercel.app/?auth=recovery` to **Authentication → URL Configuration → Redirect URLs**. Use `http://127.0.0.1:5173/?auth=recovery` for local testing. Keep the **Reset Password** email template linked to `{{ .ConfirmationURL }}`. Set `VITE_PASSWORD_RECOVERY_ENABLED=true` in the relevant Vercel environment and redeploy. For local testing, add the same variable to `.env.local` and restart Vite. Verify that a recovery link opens the new password form and that the account can sign in with the new password. [Supabase password recovery](https://supabase.com/docs/reference/javascript/auth-resetpasswordforemail)
+
+New passwords in the app require at least eight characters with uppercase and lowercase letters, two digits, and a symbol. These checks apply to registration, password changes, and recovery. The requirements are shown while typing.
 
 ### Deploy to Vercel
 

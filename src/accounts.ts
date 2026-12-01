@@ -1,4 +1,5 @@
 import type { Person, State } from './domain';
+import { validatePasswordStrength } from './passwords';
 import { getNationalityCode } from './nationalities';
 
 export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
@@ -156,7 +157,8 @@ async function derivePasswordHash(password: string, salt: string): Promise<strin
 }
 
 async function createCredential(password: string): Promise<PasswordCredential> {
-  if (!password.trim()) throw new Error('Escreve uma palavra-passe de teste.');
+  const validation = validatePasswordStrength(password);
+  if (validation) throw new Error(validation);
   const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
   return { salt, hash: await derivePasswordHash(password, salt) };
 }

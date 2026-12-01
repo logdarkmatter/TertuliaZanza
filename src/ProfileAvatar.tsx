@@ -1,0 +1,54 @@
+import { useRef, useState } from 'react';
+import { ImagePlus } from 'lucide-react';
+import { avatarAcceptedFormats } from './accountAvatar';
+
+export function AvatarImage({ url }: { url?: string }) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  if (!url || failedUrl === url) return null;
+  return <img className="avatar__image" src={url} alt="" onError={() => setFailedUrl(url)} />;
+}
+
+export function ProfileAvatarActions({ url, onSave }: {
+  url?: string;
+  onSave: (file?: File) => Promise<string | undefined>;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+
+  async function save(file?: File) {
+    if (pending) return;
+    setPending(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const result = await onSave(file);
+      if (result) setError(result);
+      else setNotice(file ? 'Fotografia atualizada.' : 'Fotografia removida.');
+    } catch {
+      setError('Não foi possível guardar a fotografia.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="account-profile__avatar-editor">
+      <input ref={inputRef} type="file" accept={avatarAcceptedFormats} aria-label="Fotografia de perfil" hidden
+        disabled={pending} onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void save(file);
+        }} />
+      <div className="account-profile__avatar-actions">
+        <button type="button" className="button button--quiet" disabled={pending} onClick={() => inputRef.current?.click()}>
+          <ImagePlus size={16} aria-hidden="true" /> {url ? 'Alterar fotografia' : 'Adicionar fotografia'}
+        </button>
+        {url && <button type="button" className="button button--quiet" disabled={pending} onClick={() => void save()}>Remover fotografia</button>}
+      </div>
+      {error && <p className="account-form__error" role="alert">{error}</p>}
+      <p className="account-form__status" role="status">{pending ? 'A guardar a fotografia…' : notice}</p>
+    </div>
+  );
+}

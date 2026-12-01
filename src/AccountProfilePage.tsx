@@ -3,9 +3,11 @@ import type { FormEvent } from 'react';
 import { LogOut } from 'lucide-react';
 import { BioField, BirthDateField, GenderField, NationalityField, PasswordField } from './AccountFields';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput } from './accounts';
+import { validatePasswordStrength } from './passwords';
 import type { Group } from './domain';
 import { getCover } from './domain';
 import { getNationalityCode } from './nationalities';
+import { AvatarImage, ProfileAvatarActions } from './ProfileAvatar';
 import './account.css';
 
 type ProfileSaveResult = string | undefined | { notice: string };
@@ -15,6 +17,8 @@ type AccountProfilePageProps = {
   groups: Group[];
   hasPassword: boolean;
   isDemo?: boolean;
+  avatarUrl?: string;
+  onSaveAvatar: (file?: File) => Promise<string | undefined>;
   onSave: (input: AccountProfileInput) => ProfileSaveResult | Promise<ProfileSaveResult>;
   onChangePassword: (input: AccountPasswordInput) => Promise<string | undefined>;
   onLogout: () => void;
@@ -114,6 +118,11 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
       setError('As palavras-passe não coincidem.');
       return;
     }
+    const validation = validatePasswordStrength(newPassword);
+    if (validation) {
+      setError(validation);
+      return;
+    }
 
     setError(undefined);
     setSaved(false);
@@ -157,14 +166,18 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
   );
 }
 
-export function AccountProfilePage({ profile, groups, hasPassword, isDemo = true, onSave, onChangePassword, onLogout }: AccountProfilePageProps) {
+export function AccountProfilePage({ profile, groups, hasPassword, isDemo = true, avatarUrl, onSaveAvatar, onSave, onChangePassword, onLogout }: AccountProfilePageProps) {
   return (
     <div className="account-profile">
       <header className="account-profile__header">
-        <span className="account-profile__avatar" style={{ backgroundColor: profile.color }} aria-hidden="true">{profile.initials}</span>
+        <span className="account-profile__avatar" style={{ backgroundColor: profile.color }} aria-hidden="true">
+          {profile.initials}
+          <AvatarImage url={avatarUrl} />
+        </span>
         <div>
           <h1>O meu perfil</h1>
           <p>{profile.name}</p>
+          <ProfileAvatarActions url={avatarUrl} onSave={onSaveAvatar} />
         </div>
       </header>
       <div className="account-profile__layout">

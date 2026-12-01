@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { normalizedEmail, prepareProfileDetails, profileInitials } from './accounts';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput, Gender } from './accounts';
+import { validatePasswordStrength } from './passwords';
 import type { Group, GroupInput, Person, Role } from './domain';
 import { isSupabasePublicKey } from './supabaseKey';
 
@@ -127,6 +128,8 @@ export async function readSupabaseProfile(client: AccountClient, user: Pick<User
 }
 
 export async function registerSupabaseAccount(client: AccountClient, input: AccountRegistrationInput) {
+  const validation = validatePasswordStrength(input.password);
+  if (validation) throw new Error(validation);
   const details = profileDetails(input);
   const { error: schemaError } = await client.from('profiles').select('id').limit(0);
   // An anonymous account cannot read profiles. A missing table must stop signup before Auth writes a user.
@@ -174,7 +177,9 @@ export async function saveSupabaseProfile(
 }
 
 export async function changeSupabasePassword(client: AccountClient, userId: string, input: AccountPasswordInput) {
-  if (!input.currentPassword || !input.newPassword.trim()) return 'Preenche a palavra-passe atual e a nova palavra-passe.';
+  if (!input.currentPassword) return 'Introduz a palavra-passe atual.';
+  const validation = validatePasswordStrength(input.newPassword);
+  if (validation) return validation;
   const { data: session, error: sessionError } = await client.auth.getSession();
   if (sessionError || session.session?.user.id !== userId) return 'Volta a iniciar sessão para alterares a palavra-passe.';
   const { error } = await client.auth.updateUser({ current_password: input.currentPassword, password: input.newPassword });

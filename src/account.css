@@ -18,6 +18,7 @@
   background: var(--surface);
 }
 .account-access__layout--register { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); }
+.account-access__layout--recovery { grid-template-columns: minmax(0, 1fr); width: min(100%, 34rem); margin-inline: auto; }
 .account-access__card { display: flex; flex-direction: column; min-width: 0; padding: clamp(.85rem, 4vw, 2.7rem); }
 .account-access__heading { display: grid; gap: .55rem; margin-block: 1.5rem 1.4rem; }
 .account-access__heading h1, .account-profile__header h1 {
@@ -77,6 +78,20 @@
 }
 .account-form__password-toggle:hover { background: var(--hover-bg); color: var(--ink); }
 .account-form__hint { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.account-form__password-guidance { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.account-form__password-guidance ul { display: flex; flex-wrap: wrap; gap: .22rem .9rem; list-style: none; margin: .25rem 0 0; padding: 0; }
+.account-form__password-guidance li { display: flex; align-items: center; gap: .3rem; }
+.account-form__password-guidance li[data-met='true'] { color: var(--accent); }
+.account-form__password-guidance li svg { flex: 0 0 14px; }
+.account-form__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .account-form__error, .account-form__success, .account-form__status { font-size: .89rem; line-height: 1.4; overflow-wrap: anywhere; }
 .account-form__error { color: var(--danger); }
 .account-form__success, .account-form__status { color: var(--accent); }
@@ -97,7 +112,7 @@
 }
 .account-profile__header div { min-width: 0; }
 .account-profile__header h1 { font-size: clamp(1.85rem, 4vw, 2.9rem); }
-.account-profile__header p { color: var(--accent); font-weight: 690; margin-top: .33rem; overflow-wrap: anywhere; }
+.account-profile__header > div > p { color: var(--accent); font-weight: 690; margin-top: .33rem; overflow-wrap: anywhere; }
 .account-profile__avatar {
   display: grid;
   flex: 0 0 auto;
@@ -109,6 +124,12 @@
   color: #23412d;
   font: 820 clamp(1rem, 3vw, 1.38rem)/1 var(--display);
 }
+.avatar, .account-profile__avatar { position: relative; overflow: hidden; }
+.avatar__image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.account-profile__avatar-editor { display: grid; gap: .35rem; margin-top: .55rem; }
+.account-profile__avatar-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.account-profile__avatar-actions .button { min-height: 2rem; padding: .3rem .6rem; font-size: .79rem; }
+.account-profile__avatar-editor .account-form__status:empty { display: none; }
 .account-profile__layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; gap: 1.05rem; }
 .account-profile__side { display: grid; gap: 1.05rem; min-width: 0; }
 .account-profile__card {

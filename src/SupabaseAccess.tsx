@@ -4,22 +4,29 @@ import type { User } from '@supabase/supabase-js';
 import { AccountAccess } from './AccountAccess';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { normalizedEmail } from './accounts';
+import { PasswordRecovery } from './PasswordRecovery';
+import { validatePasswordStrength } from './passwords';
 import { getAccessDestination } from './share';
 import {
   changeSupabasePassword, getAuthErrorMessage, readSupabaseProfile, registerSupabaseAccount, saveSupabaseProfile,
 } from './supabase';
 import type { AccountClient } from './supabase';
+import { parseTheme } from './theme';
+import type { Theme } from './theme';
 
 export type SignedInAccount = {
   profile: AccountProfile;
   client: AccountClient;
   storageKey: string;
+  theme?: Theme;
+  onSaveTheme: (theme: Theme) => Promise<string | undefined>;
   onSave: (input: AccountProfileInput) => Promise<string | undefined | { notice: string }>;
   onChangePassword: (input: AccountPasswordInput) => Promise<string | undefined>;
   onLogout: () => void;
 };
 
 type AccessRoute = { mode?: 'login' | 'register'; next?: string };
+const recoveryEnabled = import.meta.env.VITE_PASSWORD_RECOVERY_ENABLED === 'true';
 
 export function AccountStatus({ title, children }: { title: string; children?: ReactNode }) {
   return (
@@ -66,28 +73,47 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
   const [profileResult, setProfileResult] = useState<{ id: string; profile: AccountProfile } | { id: string; error: string }>();
   const [tryAgain, setTryAgain] = useState(0);
   const [accessNotice, setAccessNotice] = useState<{ text: string; error?: boolean }>();
+  const [requestRecovery, setRequestRecovery] = useState(false);
+  const [recoverySessionId, setRecoverySessionId] = useState<string>();
   const [authReturn] = useState(() => {
-    if (new URLSearchParams(window.location.search).get('auth') !== 'confirm') return undefined;
+    const callback = new URLSearchParams(window.location.search).get('auth');
     const fragment = new URLSearchParams(window.location.hash.slice(1));
-    return { emailChangePending: fragment.has('message') && !fragment.has('error') && !fragment.has('access_token') };
+    if (callback === 'recovery') {
+      return {
+        kind: 'recovery' as const,
+        hasRecoveryTokens: fragment.get('type') === 'recovery' && fragment.has('access_token') && fragment.has('refresh_token'),
+      };
+    }
+    if (callback === 'confirm') {
+      return {
+        kind: 'confirm' as const,
+        emailChangePending: fragment.has('message') && !fragment.has('error') && !fragment.has('access_token'),
+      };
+    }
+    return undefined;
   });
   const [authReturnResult, setAuthReturnResult] = useState<{ error: boolean }>();
   const [authReturnHandled, setAuthReturnHandled] = useState(false);
   const signupKey = `tertulia:signup-destination:${project}`;
   const userId = user?.id;
+  const returningFromRecovery = authReturn?.kind === 'recovery' && !authReturnHandled;
+  const recoveryUser = authReturn?.kind === 'recovery' && authReturnResult?.error === false && user
+    && (recoverySessionId === user.id || authReturn.hasRecoveryTokens) ? user : undefined;
 
   useEffect(() => {
     function onNavigate() {
       setRoute(readAccessRoute());
       setAccessNotice(undefined);
+      setRequestRecovery(false);
     }
     window.addEventListener('hashchange', onNavigate);
     return () => window.removeEventListener('hashchange', onNavigate);
   }, [readAccessRoute]);
 
   useEffect(() => {
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
+      if (event === 'PASSWORD_RECOVERY') setRecoverySessionId(session?.user.id);
       if (!session) setProfileResult(undefined);
     });
     let active = true;
@@ -103,7 +129,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
   }, [authReturn, client]);
 
   useEffect(() => {
-    if (!authReturn || authReturnHandled || !authReturnResult || user === undefined) return;
+    if (authReturn?.kind !== 'confirm' || authReturnHandled || !authReturnResult || user === undefined) return;
     const destination = user && !authReturnResult.error && !authReturn.emailChangePending
       ? consumeSignupDestination(signupKey, user.id) ?? '#/profile'
       : user ? '#/profile' : '#/login';
@@ -120,7 +146,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
   }, [authReturn, authReturnHandled, authReturnResult, readAccessRoute, signupKey, user]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || returningFromRecovery) return;
     const request = new AbortController();
     void readSupabaseProfile(client, { id: userId }, request.signal).then((profile) => {
       if (!request.signal.aborted) setProfileResult({ id: userId, profile });
@@ -128,7 +154,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
       if (!request.signal.aborted) setProfileResult({ id: userId, error: 'Não foi possível carregar o teu perfil.' });
     });
     return () => request.abort();
-  }, [client, tryAgain, userId]);
+  }, [client, returningFromRecovery, tryAgain, userId]);
 
   useEffect(() => {
     if (user && route.mode && (!authReturn || authReturnHandled)) {
@@ -160,6 +186,47 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
     }
   }
 
+  async function sendPasswordRecovery(email: string) {
+    const redirect = new URL(import.meta.env.BASE_URL, window.location.origin);
+    redirect.searchParams.set('auth', 'recovery');
+    const { error } = await client.auth.resetPasswordForEmail(normalizedEmail(email), { redirectTo: redirect.href });
+    if (error && error.code !== 'user_not_found') {
+      return getAuthErrorMessage(error, 'Não foi possível pedir a recuperação. Tenta novamente.');
+    }
+  }
+
+  function finishPasswordRecovery(destination: '#/profile' | '#/login') {
+    const cleanUrl = new URL(import.meta.env.BASE_URL, window.location.origin);
+    cleanUrl.hash = destination;
+    window.history.replaceState(window.history.state, '', cleanUrl);
+    setRoute(readAccessRoute());
+    setAuthReturnHandled(true);
+  }
+
+  async function resetPassword(password: string) {
+    if (!recoveryEnabled || !recoveryUser) return 'Pede um novo link de recuperação.';
+    const validationError = validatePasswordStrength(password);
+    if (validationError) return validationError;
+    const { data, error: sessionError } = await client.auth.getSession();
+    if (sessionError || data.session?.user.id !== recoveryUser.id) return 'Pede um novo link de recuperação.';
+    const { error } = await client.auth.updateUser({ password });
+    if (error) return getAuthErrorMessage(error, 'Não foi possível guardar a palavra-passe.');
+    finishPasswordRecovery('#/profile');
+    setAccessNotice({ text: 'Palavra-passe atualizada.' });
+  }
+
+  async function cancelPasswordRecovery() {
+    try {
+      if (recoveryUser) {
+        const { error } = await client.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      }
+      finishPasswordRecovery(user && !recoveryUser ? '#/profile' : '#/login');
+    } catch {
+      setAccessNotice({ text: 'Não foi possível terminar sessão. Tenta novamente.', error: true });
+    }
+  }
+
   async function signOut() {
     try {
       const { error } = await client.auth.signOut({ scope: 'local' });
@@ -174,15 +241,34 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
   const notice = accessNotice && <p className={`toast${accessNotice.error ? ' toast--error' : ''}`}
     role={accessNotice.error ? 'alert' : 'status'}>{accessNotice.text}</p>;
 
-  if (user === undefined || (authReturn && !authReturnHandled)) {
+  if (user === undefined || (authReturn && !authReturnHandled && (!returningFromRecovery || !authReturnResult))) {
     return <AccountStatus title="A carregar a sessão…" />;
   }
 
+  if (returningFromRecovery) {
+    const onBack = () => void cancelPasswordRecovery();
+    return (
+      <>
+        {recoveryEnabled && recoveryUser
+          ? <PasswordRecovery stage="reset" onSubmit={resetPassword} onBack={onBack} />
+          : <PasswordRecovery stage={recoveryEnabled ? 'invalid' : 'unavailable'} onBack={onBack} />}
+        {notice}
+      </>
+    );
+  }
+
   if (!user) {
+    if (requestRecovery) {
+      const onBack = () => setRequestRecovery(false);
+      return recoveryEnabled
+        ? <PasswordRecovery stage="request" onSubmit={sendPasswordRecovery} onBack={onBack} />
+        : <PasswordRecovery stage="unavailable" onBack={onBack} />;
+    }
     const mode = route.mode ?? 'login';
     return (
       <>
         <AccountAccess key={mode} isDemo={false} mode={mode} onLogin={signIn} onRegister={signUp}
+          onForgotPassword={() => setRequestRecovery(true)}
           loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} />
         {notice}
       </>
@@ -214,6 +300,17 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
     profile,
     client,
     storageKey: `tertulia:prototype:v1:supabase:${project}:${user.id}`,
+    theme: parseTheme(user.user_metadata.tz_theme),
+    onSaveTheme: async (theme) => {
+      try {
+        const { data, error: sessionError } = await client.auth.getSession();
+        if (sessionError || data.session?.user.id !== user.id) return 'Volta a iniciar sessão para guardares o tema.';
+        const { error } = await client.auth.updateUser({ data: { tz_theme: theme } });
+        if (error) return 'Não foi possível guardar o tema. Tenta novamente.';
+      } catch {
+        return 'Não foi possível guardar o tema. Tenta novamente.';
+      }
+    },
     onSave: async (input) => {
       try {
         return await saveSupabaseProfile(client, profile, input, (saved) => {
