@@ -1,0 +1,18 @@
+.admin-panel__switch { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: 1.15rem; }
+.admin-panel__section { padding: clamp(.85rem, 3vw, 1.55rem); background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
+.admin-panel__section h2 { font: 730 clamp(1.45rem, 3vw, 1.9rem)/1.1 var(--display); letter-spacing: -.035em; }
+.admin-panel__heading { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: .8rem; margin-bottom: 1rem; }
+.admin-panel__heading label { display: grid; gap: .3rem; color: var(--muted); font-size: .85rem; }
+.admin-panel__heading select { max-width: 100%; padding: .5rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--surface); color: var(--ink); }
+.admin-panel__list { list-style: none; margin: .7rem 0 0; padding: 0; }
+.admin-panel__list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .8rem 0; border-top: 1px solid var(--line); }
+.admin-panel__list h3 { font-size: 1rem; font-weight: 730; overflow-wrap: anywhere; }
+.admin-panel__list li p { color: var(--muted); font-size: .9rem; margin-top: .2rem; }
+.admin-panel__list li > p, .admin-panel__person { display: flex; align-items: center; gap: .4rem; }
+.admin-panel__list li > p, .admin-panel__list button { flex-shrink: 0; }
+.admin-panel__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .38rem; }
+.admin-panel__list li .admin-panel__post { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.admin-panel__error { margin-bottom: .85rem; color: #982c30; }
+
+:root[data-theme='dark'] .admin-panel__heading select { border-color: var(--control-line); background: var(--control-bg); }
+:root[data-theme='dark'] .admin-panel__error { color: var(--danger); }

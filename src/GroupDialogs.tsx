@@ -1,0 +1,436 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { Archive, Crown, Globe2, KeyRound, Landmark, LockKeyhole, Plus, UsersRound, X } from 'lucide-react';
+import { requiresAdmissionApproval } from './admissions';
+import { governance } from './domain';
+import type { GroupInput, Model, Visibility } from './domain';
+import { IdentityMediaFields, useIdentityMedia } from './IdentityMediaFields';
+import { constitutionTextLimit, decreeTextLimit, decreeTitleLimit } from './rules';
+import type { DecreeDraft } from './rules';
+import { RuleTextEditor } from './RuleTextEditor';
+import './dialogs.css';
+import './rules.css';
+
+type DialogFrameProps = {
+  title: string;
+  description: string;
+  icon: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  compact?: boolean;
+};
+
+function DialogFrame({ title, description, icon, onClose, children, compact }: DialogFrameProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
+  const descriptionId = useId();
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const opener = document.activeElement;
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={compact ? 'td-dialog td-dialog--compact' : 'td-dialog'}
+      aria-labelledby={headingId}
+      aria-describedby={descriptionId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="td-dialog__frame">
+        <header className="td-dialog__header">
+          <span className="td-dialog__icon" aria-hidden="true">{icon}</span>
+          <button className="td-dialog__icon-button" type="button" onClick={onClose} aria-label="Fechar">
+            <X size={20} aria-hidden="true" />
+          </button>
+          <h2 id={headingId}>{title}</h2>
+          <p id={descriptionId}>{description}</p>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+const visibilityOptions = [
+  { value: 'private', label: 'Privado', description: 'É preciso um convite para encontrar o grupo.', Icon: LockKeyhole },
+  { value: 'public', label: 'Público', description: 'O grupo aparece em Descobrir.', Icon: Globe2 },
+] as const;
+
+const modelOptions = [
+  { value: 'assembly', Icon: UsersRound },
+  { value: 'monarchy', Icon: Crown },
+  { value: 'presidential', Icon: Landmark },
+] as const;
+
+type OfficeModel = Exclude<Model, 'assembly'>;
+type OfficeDraft = { id: number; name: string };
+
+const officeLabels = {
+  presidential: {
+    title: 'Ministérios',
+    add: 'Adicionar ministério',
+    name: 'Nome do ministério',
+    remove: 'Remover ministério',
+    placeholder: 'Ex. Cultura',
+  },
+  monarchy: {
+    title: 'Lugares de conselheiro',
+    add: 'Adicionar lugar de conselheiro',
+    name: 'Nome do lugar de conselheiro',
+    remove: 'Remover lugar de conselheiro',
+    placeholder: 'Ex. Encontros',
+  },
+} satisfies Record<OfficeModel, Record<string, string>>;
+
+type CreateDialogProps = {
+  onClose: () => void;
+  onSubmit: (input: GroupInput) => string | void;
+};
+
+export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [visibility, setVisibility] = useState<Visibility>('private');
+  const [model, setModel] = useState<Model>('presidential');
+  const [officeDrafts, setOfficeDrafts] = useState<Record<OfficeModel, OfficeDraft[]>>({ presidential: [], monarchy: [] });
+  const [decreeDrafts, setDecreeDrafts] = useState<(DecreeDraft & { id: number })[]>([]);
+  const [initialConstitution, setInitialConstitution] = useState('');
+  const identityEditor = useIdentityMedia();
+  const [formError, setFormError] = useState('');
+  const nextOfficeId = useRef(0);
+  const officeFocus = useRef<number | 'add' | null>(null);
+  const rulesDetailsRef = useRef<HTMLDetailsElement>(null);
+  const nextDecreeId = useRef(0);
+  const decreeFocus = useRef<number | 'add' | null>(null);
+  const fieldId = useId();
+
+  useLayoutEffect(() => {
+    if (officeFocus.current === null) return;
+    document.getElementById(`${fieldId}-office-${officeFocus.current}`)?.focus();
+    officeFocus.current = null;
+  }, [fieldId, officeDrafts]);
+
+  useLayoutEffect(() => {
+    if (decreeFocus.current === null) return;
+    document.getElementById(`${fieldId}-decree-${decreeFocus.current}`)?.focus();
+    decreeFocus.current = null;
+  }, [fieldId, decreeDrafts]);
+
+  function addOffice(officeModel: OfficeModel) {
+    const office = { id: nextOfficeId.current++, name: '' };
+    officeFocus.current = office.id;
+    setOfficeDrafts((previous) => ({ ...previous, [officeModel]: [...previous[officeModel], office] }));
+  }
+
+  function changeOffice(officeModel: OfficeModel, id: number, officeName: string) {
+    setOfficeDrafts((previous) => ({
+      ...previous,
+      [officeModel]: previous[officeModel].map((office) => office.id === id ? { ...office, name: officeName } : office),
+    }));
+  }
+
+  function removeOffice(officeModel: OfficeModel, id: number, index: number) {
+    const offices = officeDrafts[officeModel];
+    officeFocus.current = offices[index + 1]?.id ?? offices[index - 1]?.id ?? 'add';
+    setOfficeDrafts((previous) => ({
+      ...previous,
+      [officeModel]: previous[officeModel].filter((office) => office.id !== id),
+    }));
+  }
+
+  function addDecree() {
+    const draft = { id: nextDecreeId.current++, title: '', text: '' };
+    decreeFocus.current = draft.id;
+    setDecreeDrafts((previous) => [...previous, draft]);
+  }
+
+  function changeDecree(id: number, field: keyof DecreeDraft, value: string) {
+    setDecreeDrafts((previous) => previous.map((decree) => decree.id === id ? { ...decree, [field]: value } : decree));
+  }
+
+  function removeDecree(id: number, index: number) {
+    decreeFocus.current = decreeDrafts[index + 1]?.id ?? decreeDrafts[index - 1]?.id ?? 'add';
+    setDecreeDrafts((previous) => previous.filter((decree) => decree.id !== id));
+    setFormError('');
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (identityEditor.reading !== null) return;
+    if (!name.trim()) {
+      setFormError('Escreve o nome do grupo.');
+      event.currentTarget.querySelector<HTMLInputElement>('[name="name"]')?.focus();
+      return;
+    }
+
+    const incompleteDecree = decreeDrafts.find((decree) => !decree.title.trim() || !decree.text.trim());
+    if (incompleteDecree) {
+      setFormError('Preenche o título e o texto de cada decreto ou remove o rascunho.');
+      if (rulesDetailsRef.current) rulesDetailsRef.current.open = true;
+      const field = incompleteDecree.title.trim() ? `decree-text-${incompleteDecree.id}` : `decree-${incompleteDecree.id}`;
+      document.getElementById(`${fieldId}-${field}`)?.focus();
+      return;
+    }
+
+    const offices = model === 'assembly' ? [] : officeDrafts[model].map((office) => office.name);
+    const error = onSubmit({
+      name: name.trim(),
+      description: description.trim(),
+      visibility,
+      model,
+      offices,
+      ...identityEditor.values,
+      initialDecrees: decreeDrafts.map(({ title, text }) => ({ title, text })),
+      initialConstitution,
+    });
+    if (error) setFormError(error);
+  }
+
+  return (
+    <DialogFrame
+      title="Criar grupo"
+      description="Dá um nome ao teu grupo e escolhe como os membros o vão gerir."
+      icon={<Plus size={22} />}
+      onClose={onClose}
+    >
+      <form className="td-dialog__form" onSubmit={submit} onChange={() => setFormError('')}>
+        <div className="td-dialog__body">
+          <label className="td-field">
+            <span>Nome do grupo</span>
+            <input name="name" data-initial-focus required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex. Clube do Pôr do Sol" />
+          </label>
+          <label className="td-field">
+            <span>Descrição <span className="td-optional" aria-hidden="true">Opcional</span></span>
+            <textarea name="description" rows={2} maxLength={360} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="O que é que junta este grupo de amigos?" />
+          </label>
+
+          <fieldset className="td-choices">
+            <legend>Visibilidade</legend>
+            <div className="td-choices__options td-choices__options--two">
+              {visibilityOptions.map(({ value, label, description: optionDescription, Icon }) => (
+                <label className="td-choice" key={value}>
+                  <input name="visibility" type="radio" value={value} checked={visibility === value} onChange={() => setVisibility(value)} aria-labelledby={`${fieldId}-${value}`} aria-describedby={`${fieldId}-${value}-hint`} />
+                  <Icon size={18} aria-hidden="true" />
+                  <span className="td-choice__label" id={`${fieldId}-${value}`}>{label}</span>
+                  <span className="td-choice__description" id={`${fieldId}-${value}-hint`}>{optionDescription}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="td-choices" aria-describedby={`${fieldId}-admission-hint`}>
+            <legend>Modelo de governação</legend>
+            <div className="td-choices__options td-choices__options--three">
+              {modelOptions.map(({ value, Icon }) => (
+                <label className="td-choice" key={value}>
+                  <input name="model" type="radio" value={value} checked={model === value} onChange={() => setModel(value)} aria-labelledby={`${fieldId}-${value}`} aria-describedby={`${fieldId}-${value}-hint`} />
+                  <Icon size={18} aria-hidden="true" />
+                  <span className="td-choice__label" id={`${fieldId}-${value}`}>{governance[value].label}</span>
+                  <span className="td-choice__description" id={`${fieldId}-${value}-hint`}>{governance[value].description}</span>
+                </label>
+              ))}
+            </div>
+            <p id={`${fieldId}-admission-hint`} className="td-field__hint group-detail__model-admission">
+              {visibility === 'public' && 'Qualquer pessoa pode aderir em Descobrir ou com um código de convite.'}
+              {visibility === 'private' && (requiresAdmissionApproval({ visibility, model })
+                ? `A entrada exige um código de convite, o apoio de 51% dos membros e a aprovação final ${model === 'monarchy' ? 'do rei' : 'do presidente'} em funções.`
+                : 'Quem tiver o código de convite pode aderir diretamente.')}
+            </p>
+          </fieldset>
+
+          {model !== 'assembly' && (
+            <fieldset className="td-choices" aria-describedby={`${fieldId}-offices-hint`}>
+              <legend>{officeLabels[model].title} <span className="td-optional">Opcional</span></legend>
+              <div className="td-offices">
+                <p id={`${fieldId}-offices-hint`} className="td-field__hint">Podes preencher os cargos mais tarde.</p>
+                {officeDrafts[model].length > 0 && (
+                  <ul className="td-offices__list">
+                    {officeDrafts[model].map((office, index) => (
+                      <li key={office.id} className="td-field td-offices__row">
+                        <input
+                          id={`${fieldId}-office-${office.id}`}
+                          name="offices"
+                          maxLength={240}
+                          aria-label={`${officeLabels[model].name} ${index + 1}`}
+                          placeholder={officeLabels[model].placeholder}
+                          value={office.name}
+                          onChange={(event) => changeOffice(model, office.id, event.target.value)}
+                        />
+                        <button
+                          className="td-dialog__icon-button"
+                          type="button"
+                          onClick={() => removeOffice(model, office.id, index)}
+                          aria-label={`${officeLabels[model].remove} ${index + 1}`}
+                        >
+                          <X size={18} aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  id={`${fieldId}-office-add`}
+                  className="td-action td-action--secondary td-offices__add"
+                  type="button"
+                  onClick={() => addOffice(model)}
+                >
+                  <Plus size={17} aria-hidden="true" /> {officeLabels[model].add}
+                </button>
+              </div>
+            </fieldset>
+          )}
+
+          <details className="td-media rules-creation" ref={rulesDetailsRef}>
+            <summary>Decretos e constituição <span className="td-optional">Opcional</span></summary>
+            <div className="rules-creation__body">
+              {decreeDrafts.map((decree, index) => (
+                <div className="rules-creation__draft" key={decree.id}>
+                  <label className="td-field">
+                    <span>Título do decreto {index + 1}</span>
+                    <input id={`${fieldId}-decree-${decree.id}`} maxLength={decreeTitleLimit} value={decree.title}
+                      onChange={(event) => changeDecree(decree.id, 'title', event.target.value)} />
+                  </label>
+                  <button type="button" className="td-dialog__icon-button" aria-label={`Remover decreto ${index + 1}`}
+                    onClick={() => removeDecree(decree.id, index)}>
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                  <div className="rules-creation__text">
+                    <RuleTextEditor label={`Texto do decreto ${index + 1}`} id={`${fieldId}-decree-text-${decree.id}`} rows={3}
+                      maxLength={decreeTextLimit} value={decree.text} onChange={(text) => changeDecree(decree.id, 'text', text)} />
+                  </div>
+                </div>
+              ))}
+              <button type="button" id={`${fieldId}-decree-add`} className="td-action td-action--secondary td-offices__add"
+                onClick={addDecree}>
+                <Plus size={17} aria-hidden="true" /> Adicionar decreto
+              </button>
+              <RuleTextEditor label="Constituição inicial" rows={4} maxLength={constitutionTextLimit}
+                value={initialConstitution} onChange={setInitialConstitution} />
+            </div>
+          </details>
+
+          <details className="td-media">
+            <summary>Identidade visual e hino <span className="td-optional">Opcional</span></summary>
+            <IdentityMediaFields editor={identityEditor} />
+          </details>
+        </div>
+
+        <footer className="td-dialog__footer">
+          {formError && <p className="td-error" role="alert">{formError}</p>}
+          <div className="td-dialog__actions">
+            <button className="td-action td-action--secondary" type="button" onClick={onClose}>Cancelar</button>
+            <button className="td-action td-action--primary" type="submit" disabled={identityEditor.reading !== null}>Criar grupo</button>
+          </div>
+        </footer>
+      </form>
+    </DialogFrame>
+  );
+}
+
+type CodeDialogProps = {
+  initialCode?: string;
+  onClose: () => void;
+  onSubmit: (code: string) => string | void;
+};
+
+export function JoinCodeDialog({ initialCode = '', onClose, onSubmit }: CodeDialogProps) {
+  const [code, setCode] = useState(initialCode);
+  const [error, setError] = useState('');
+  const errorId = useId();
+  const hintId = useId();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!code.trim()) {
+      setError('Escreve o código de convite.');
+      return;
+    }
+
+    const result = onSubmit(code.trim());
+    if (result) setError(result);
+  }
+
+  return (
+    <DialogFrame
+      title="Entrar com código"
+      description={initialCode ? 'Confirma o convite. O modelo do grupo determina se a entrada precisa de aprovação.' : 'Introduz o código do grupo. O modelo determina se a entrada precisa de aprovação.'}
+      icon={<KeyRound size={22} />}
+      onClose={onClose}
+      compact
+    >
+      <form className="td-dialog__form" onSubmit={submit}>
+        <div className="td-dialog__body">
+          <label className="td-field">
+            <span>Código de convite</span>
+            <input
+              className="td-code-input"
+              name="code"
+              data-initial-focus
+              required
+              maxLength={32}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              value={code}
+              onChange={(event) => {
+                setCode(event.target.value);
+                setError('');
+              }}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${hintId} ${errorId}` : hintId}
+              placeholder="Código"
+            />
+          </label>
+          <p id={hintId} className="td-field__hint">{initialCode ? 'O código veio no link do convite.' : <>Para experimentar, usa <strong>CONVITE</strong>.</>}</p>
+          {error && <p id={errorId} className="td-error" role="alert">{error}</p>}
+        </div>
+        <footer className="td-dialog__footer">
+          <div className="td-dialog__actions">
+            <button className="td-action td-action--secondary" type="button" onClick={onClose}>Cancelar</button>
+            <button className="td-action td-action--primary" type="submit">Continuar</button>
+          </div>
+        </footer>
+      </form>
+    </DialogFrame>
+  );
+}
+
+export function CloseGroupDialog({ name, onClose, onConfirm }: { name: string; onClose: () => void; onConfirm: () => string | undefined }) {
+  const [error, setError] = useState<string>();
+
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = onConfirm();
+    if (result) setError(result);
+    else onClose();
+  }
+
+  return (
+    <DialogFrame title="Encerrar grupo" description={`${name} será arquivado. A administração pode reativá-lo.`}
+      icon={<Archive size={22} />} onClose={onClose} compact>
+      <form className="td-dialog__form" onSubmit={confirm}>
+        <footer className="td-dialog__footer">
+          {error && <p className="td-error" role="alert">{error}</p>}
+          <div className="td-dialog__actions">
+            <button className="td-action td-action--secondary" data-initial-focus type="button" onClick={onClose}>Cancelar</button>
+            <button className="td-action group-detail__closure-confirm" type="submit">Confirmar encerramento</button>
+          </div>
+        </footer>
+      </form>
+    </DialogFrame>
+  );
+}

@@ -1,0 +1,278 @@
+import type { Person, State } from './domain';
+import { getNationalityCode } from './nationalities';
+
+export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
+
+export type AccountProfile = Person & {
+  email?: string;
+  location?: string;
+  bio?: string;
+  birthDate?: string;
+  gender?: Gender;
+  nationality?: string;
+};
+
+type PasswordCredential = { salt: string; hash: string };
+export type StoredAccount = AccountProfile & { credential?: PasswordCredential };
+export type AccountProfileInput = {
+  name: string;
+  email: string;
+  location: string;
+  bio: string;
+  birthDate: string;
+  gender: Gender | '';
+  nationality: string;
+};
+export type AccountRegistrationInput = Omit<AccountProfileInput, 'location'> & { password: string };
+export type AccountPasswordInput = { currentPassword: string; newPassword: string };
+
+const demoAccountId = 'ines-almeida';
+const demoEmail = 'ines@demo.tertulia.test';
+const passwordIterations = 600_000;
+const lisbonCalendar = new Intl.DateTimeFormat('pt-PT', {
+  timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export function normalizedEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function normalizedName(name: string): string {
+  const displayName = name.trim();
+  if (!displayName) throw new Error('Escreve o teu nome.');
+  return displayName;
+}
+
+function validatedEmail(state: State, email: string, accountId?: string): string {
+  const address = normalizedEmail(email);
+  if (!/^[^\s@]+@[^\s@]+$/.test(address)) throw new Error('Escreve um endereço de e-mail válido.');
+
+  if ((address === demoEmail && accountId !== demoAccountId) || state.profiles?.some((profile) => (
+    profile.id !== accountId && profile.email && normalizedEmail(profile.email) === address
+  ))) {
+    throw new Error('Já existe uma conta de teste com esse e-mail. Podes entrar com esse endereço.');
+  }
+  return address;
+}
+
+export function profileInitials(name: string): string {
+  const words = name.split(/\s+/);
+  const first = Array.from(words[0])[0];
+  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] : '';
+  return `${first}${last}`.toLocaleUpperCase('pt-PT');
+}
+
+function isGender(value: unknown): value is Gender {
+  return value === 'male' || value === 'female' || value === 'other' || value === 'prefer_not_to_say';
+}
+
+function validatedGender(value: Gender | ''): Gender {
+  if (!isGender(value)) throw new Error('Escolhe uma opção em Género.');
+  return value;
+}
+
+function isCredential(value: unknown): value is PasswordCredential {
+  if (!value || typeof value !== 'object') return false;
+  const credential = value as Record<string, unknown>;
+  return typeof credential.salt === 'string' && /^[a-f0-9]{32}$/.test(credential.salt) &&
+    typeof credential.hash === 'string' && /^[a-f0-9]{64}$/.test(credential.hash);
+}
+
+export function isAccountProfile(value: unknown): value is StoredAccount {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const profile = value as Record<string, unknown>;
+  return ['id', 'name', 'initials', 'color'].every((key) => typeof profile[key] === 'string') &&
+    ['email', 'location', 'bio', 'birthDate', 'nationality'].every((key) => profile[key] === undefined || typeof profile[key] === 'string') &&
+    (profile.gender === undefined || isGender(profile.gender)) &&
+    (profile.credential === undefined || isCredential(profile.credential));
+}
+
+export function getAgeFromBirthDate(birthDate: string, now = new Date()): number | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || birthDate.startsWith('0000')) return undefined;
+  const date = new Date(`${birthDate}T00:00:00Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== birthDate) return undefined;
+
+  const parts = lisbonCalendar.formatToParts(now);
+  const part = (type: 'day' | 'month' | 'year') => Number(parts.find((entry) => entry.type === type)?.value);
+  const [year, month, day] = birthDate.split('-').map(Number);
+  const beforeBirthday = part('month') < month || (part('month') === month && part('day') < day);
+  const age = part('year') - year - Number(beforeBirthday);
+  return age >= 0 ? age : undefined;
+}
+
+function validatedBirthDate(value: string): string {
+  const birthDate = value.trim();
+  if (getAgeFromBirthDate(birthDate) === undefined) throw new Error('Escolhe uma data de nascimento válida.');
+  return birthDate;
+}
+
+function validatedNationality(value: string): string {
+  const nationality = getNationalityCode(value);
+  if (!nationality) throw new Error('Escolhe um país na lista de nacionalidades.');
+  return nationality;
+}
+
+export function prepareProfileDetails(input: Pick<AccountProfileInput, 'name' | 'birthDate' | 'gender' | 'nationality' | 'bio'>) {
+  return {
+    name: normalizedName(input.name),
+    birthDate: validatedBirthDate(input.birthDate),
+    gender: validatedGender(input.gender),
+    nationality: validatedNationality(input.nationality),
+    bio: input.bio.trim() || undefined,
+  };
+}
+
+function publicProfile({ credential: _credential, ...profile }: StoredAccount): AccountProfile {
+  return profile;
+}
+
+export function getAccountProfile(state: State, actor: Person): AccountProfile {
+  const saved = state.profiles?.find((profile) => profile.id === actor.id);
+  if (saved) return publicProfile(saved);
+  return { ...toPerson(actor), email: actor.id === demoAccountId ? demoEmail : undefined };
+}
+
+function toPerson({ id, name, initials, color }: Person): Person {
+  return { id, name, initials, color };
+}
+
+function findStoredAccountByEmail(state: State, email: string, demoUser: Person): StoredAccount | undefined {
+  const address = normalizedEmail(email);
+  if (!address) return undefined;
+  const saved = state.profiles?.find((profile) => profile.email && normalizedEmail(profile.email) === address);
+  if (saved) return saved;
+  const savedDemo = state.profiles?.find((profile) => profile.id === demoAccountId);
+  return address === demoEmail && !savedDemo?.email ? savedDemo ?? demoUser : undefined;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function derivePasswordHash(password: string, salt: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const saltBytes = Uint8Array.from(salt.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));
+  const hash = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: passwordIterations }, key, 256);
+  return bytesToHex(new Uint8Array(hash));
+}
+
+async function createCredential(password: string): Promise<PasswordCredential> {
+  if (!password.trim()) throw new Error('Escreve uma palavra-passe de teste.');
+  const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+  return { salt, hash: await derivePasswordHash(password, salt) };
+}
+
+function credentialsMatch(first?: PasswordCredential, second?: PasswordCredential): boolean {
+  return first?.salt === second?.salt && first?.hash === second?.hash;
+}
+
+export async function authenticateAccount(
+  state: State,
+  email: string,
+  password: string,
+  demoUser: Person,
+  readLatest?: () => State,
+): Promise<Person | undefined> {
+  const account = findStoredAccountByEmail(state, email, demoUser);
+  if (!account) return undefined;
+  const { credential } = account;
+  if (credential) {
+    if (!password || await derivePasswordHash(password, credential.salt) !== credential.hash) return undefined;
+  } else if (password) {
+    return undefined;
+  }
+
+  const latest = findStoredAccountByEmail(readLatest?.() ?? state, email, demoUser);
+  if (latest?.id === account.id && credentialsMatch(latest.credential, credential)) return toPerson(latest);
+  return undefined;
+}
+
+function saveProfile(state: State, profile: StoredAccount): State {
+  const profiles = state.profiles ?? [];
+  const nextProfiles = profiles.some((entry) => entry.id === profile.id)
+    ? profiles.map((entry) => entry.id === profile.id ? profile : entry)
+    : [...profiles, profile];
+  return { ...state, profiles: nextProfiles };
+}
+
+export async function registerAccount(
+  state: State,
+  input: AccountRegistrationInput,
+  readLatest?: () => State,
+): Promise<{ state: State; profile: AccountProfile }> {
+  const details = prepareProfileDetails(input);
+  const email = validatedEmail(state, input.email);
+  const credential = await createCredential(input.password);
+  const latest = readLatest?.() ?? state;
+  if (latest !== state) validatedEmail(latest, input.email);
+  const account: StoredAccount = {
+    id: crypto.randomUUID(),
+    ...details,
+    initials: profileInitials(details.name),
+    color: '#d7e3ca',
+    email,
+    credential,
+  };
+  return { state: saveProfile(latest, account), profile: publicProfile(account) };
+}
+
+export function updateAccountProfile(state: State, actor: Person, input: AccountProfileInput): { state: State; profile: AccountProfile } {
+  const previous = getAccountProfile(state, actor);
+  const details = prepareProfileDetails(input);
+  const profile: AccountProfile = {
+    ...previous,
+    ...details,
+    initials: profileInitials(details.name),
+    email: validatedEmail(state, input.email, actor.id),
+    location: input.location.trim() || undefined,
+  };
+  const credential = state.profiles?.find((entry) => entry.id === actor.id)?.credential;
+  return { state: saveProfile(updateGroupMemberIdentity(state, profile), { ...profile, credential }), profile };
+}
+
+export function updateGroupMemberIdentity(state: State, { id, name, initials }: Person): State {
+  const groups = state.groups.map((group) => {
+    const needsUpdate = (person: Person) => person.id === id && (person.name !== name || person.initials !== initials);
+    const member = group.members.some(needsUpdate);
+    const hasPendingRequest = group.admissionRequests?.some((request) => request.status === 'pending' && needsUpdate(request.applicant));
+    if (!member && !hasPendingRequest) return group;
+
+    return {
+      ...group,
+      members: member ? group.members.map((entry) => needsUpdate(entry) ? { ...entry, name, initials } : entry) : group.members,
+      admissionRequests: hasPendingRequest ? group.admissionRequests?.map((request) => (
+        request.status === 'pending' && needsUpdate(request.applicant)
+          ? { ...request, applicant: { ...request.applicant, name, initials } } : request
+      )) : group.admissionRequests,
+    };
+  });
+  return groups.some((group, index) => group !== state.groups[index]) ? { ...state, groups } : state;
+}
+
+export function hasAccountPassword(state: State, actorId: string): boolean {
+  return Boolean(state.profiles?.find((profile) => profile.id === actorId)?.credential);
+}
+
+export async function changeAccountPassword(
+  state: State,
+  actor: Person,
+  input: AccountPasswordInput,
+  readLatest?: () => State,
+): Promise<State> {
+  const existing = state.profiles?.find((profile) => profile.id === actor.id);
+  if (!getAccountProfile(state, actor).email) {
+    throw new Error('Guarda um e-mail no perfil antes de definires uma palavra-passe.');
+  }
+  if (existing?.credential && (!input.currentPassword ||
+    await derivePasswordHash(input.currentPassword, existing.credential.salt) !== existing.credential.hash)) {
+    throw new Error('A palavra-passe atual está incorreta.');
+  }
+
+  const credential = await createCredential(input.newPassword);
+  const latest = readLatest?.() ?? state;
+  const current = latest.profiles?.find((profile) => profile.id === actor.id);
+  if (!credentialsMatch(existing?.credential, current?.credential)) {
+    throw new Error('A palavra-passe mudou entretanto. Tenta novamente.');
+  }
+  return saveProfile(latest, { ...getAccountProfile(latest, actor), credential });
+}

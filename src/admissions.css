@@ -1,0 +1,90 @@
+.admission-panel, .admission-panel__requests, .admission-applicant {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.admission-panel__heading, .admission-request__person, .admission-applicant__card {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  min-width: 0;
+}
+
+.admission-panel__icon {
+  display: grid;
+  flex: 0 0 2.45rem;
+  height: 2.45rem;
+  place-items: center;
+  border-radius: .75rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.admission-panel h2, .admission-applicant h2 {
+  font: 745 clamp(1.3rem, 3.2vw, 1.65rem)/1.12 var(--display);
+  letter-spacing: -.025em;
+}
+
+.admission-panel__heading p, .admission-applicant__card p {
+  margin-top: .25rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.admission-request, .admission-decisions, .admission-empty, .admission-applicant__card, .my-admissions a {
+  min-width: 0;
+  padding: clamp(.8rem, 3vw, 1.1rem);
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.admission-request, .admission-request__decision, .admission-request__progress {
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+}
+
+.admission-request { gap: .95rem; }
+.admission-request__header, .admission-request__actions, .admission-decisions li, .my-admissions a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem .8rem;
+}
+
+.admission-request__header, .admission-decisions li, .my-admissions a { justify-content: space-between; }
+.admission-request__person { align-items: center; }
+.admission-request__person h3 { font-size: 1rem; }
+.admission-request__person p, .admission-request__progress p, .admission-request__decision p, .admission-decisions p, .my-admissions p {
+  color: var(--muted);
+  font-size: .87rem;
+  line-height: 1.4;
+}
+
+.admission-request__progress strong { color: var(--ink); }
+.admission-request__progress progress { width: min(100%, 22rem); height: .7rem; accent-color: var(--accent); }
+.admission-request__decision { padding-top: .7rem; border-top: 1px solid var(--line); }
+.admission-badge {
+  display: inline-flex;
+  padding: .25rem .55rem;
+  border-radius: .45rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: .79rem;
+  font-weight: 730;
+}
+
+.admission-badge--rejected { color: var(--danger); background: var(--hover-bg); }
+.admission-error { color: var(--danger); font-size: .89rem; }
+.admission-empty { color: var(--muted); }
+.admission-decisions summary { color: var(--accent); font-weight: 700; cursor: pointer; }
+.admission-decisions summary span { color: var(--muted); font-size: .86rem; }
+.admission-decisions ul, .my-admissions { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.admission-decisions ul { margin-top: .75rem; }
+.admission-decisions li { padding: .6rem 0 0; border-top: 1px solid var(--line); }
+.admission-applicant > a, .admission-applicant__card button { justify-self: start; }
+.admission-applicant__card button { margin-top: .75rem; }
+.my-admissions a:hover { background: var(--hover-bg); }

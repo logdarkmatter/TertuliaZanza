@@ -1,0 +1,165 @@
+import { createClient } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { normalizedEmail, prepareProfileDetails, profileInitials } from './accounts';
+import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput, Gender } from './accounts';
+import { isSupabasePublicKey } from './supabaseKey';
+
+type ProfileRow = {
+  id: string;
+  display_name: string;
+  birth_date: string;
+  gender: Gender;
+  nationality: string;
+  location: string | null;
+  bio: string | null;
+};
+
+type ProfileDetails = Omit<ProfileRow, 'id'>;
+type Database = {
+  public: {
+    Tables: { profiles: { Row: ProfileRow; Insert: never; Update: Partial<ProfileDetails>; Relationships: [] } };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+  };
+};
+
+export type AccountClient = SupabaseClient<Database>;
+
+const profileColumns = 'id,display_name,birth_date,gender,nationality,location,bio';
+
+function getAccountConfiguration():
+  { mode: 'demo' } | { mode: 'unconfigured' } | { mode: 'supabase'; client: AccountClient; project: string } {
+  const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
+  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+
+  if (!projectUrl && !key && (import.meta.env.DEV || import.meta.env.VITE_ACCOUNT_MODE === 'demo')) {
+    return { mode: 'demo' };
+  }
+  if (!projectUrl || !key || !isSupabasePublicKey(key)) return { mode: 'unconfigured' };
+
+  try {
+    const url = new URL(projectUrl);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) return { mode: 'unconfigured' };
+    const client = createClient<Database>(projectUrl, key, {
+      auth: { flowType: 'implicit' },
+    });
+    return { mode: 'supabase', client, project: url.host };
+  } catch {
+    return { mode: 'unconfigured' };
+  }
+}
+
+export const accountConfiguration = getAccountConfiguration();
+
+export function getAuthRedirectUrl() {
+  const url = new URL(import.meta.env.BASE_URL, window.location.origin);
+  url.searchParams.set('auth', 'confirm');
+  return url.href;
+}
+
+export function getAuthErrorMessage(error: { code?: string }, fallback: string) {
+  switch (error.code) {
+    case 'email_not_confirmed': return 'Confirma o teu e-mail antes de iniciar sessão.';
+    case 'invalid_credentials': return 'O e-mail ou a palavra-passe estão incorretos.';
+    case 'current_password_invalid': return 'A palavra-passe atual está incorreta.';
+    case 'current_password_required': return 'Introduz a palavra-passe atual.';
+    case 'weak_password': return 'Escolhe uma palavra-passe mais forte e tenta novamente.';
+    case 'same_password': return 'Escolhe uma palavra-passe diferente da atual.';
+    case 'user_already_exists':
+    case 'email_exists': return 'Já existe uma conta com este endereço de e-mail.';
+    case 'email_address_invalid': return 'Escreve um endereço de e-mail válido.';
+    case 'over_email_send_rate_limit':
+    case 'over_request_rate_limit': return 'Foram feitas demasiadas tentativas. Espera um pouco e tenta novamente.';
+    case 'reauthentication_needed': return 'Volta a iniciar sessão antes de alterares a palavra-passe.';
+    default: return fallback;
+  }
+}
+
+function profileFromRow(row: ProfileRow, email?: string): AccountProfile {
+  return {
+    id: row.id,
+    name: row.display_name,
+    initials: profileInitials(row.display_name),
+    color: '#d7e3ca',
+    email,
+    birthDate: row.birth_date,
+    gender: row.gender,
+    nationality: row.nationality,
+    location: row.location ?? undefined,
+    bio: row.bio ?? undefined,
+  };
+}
+
+function profileDetails(input: AccountProfileInput | AccountRegistrationInput) {
+  const details = prepareProfileDetails(input);
+  return {
+    display_name: details.name,
+    birth_date: details.birthDate,
+    gender: details.gender,
+    nationality: details.nationality,
+    bio: details.bio ?? null,
+  };
+}
+
+export async function readSupabaseProfile(client: AccountClient, user: Pick<User, 'id' | 'email'>, signal: AbortSignal) {
+  const { data, error } = await client.from('profiles').select(profileColumns).eq('id', user.id).abortSignal(signal).single();
+  if (error) throw new Error('Não foi possível carregar o teu perfil.');
+  return profileFromRow(data, user.email);
+}
+
+export async function registerSupabaseAccount(client: AccountClient, input: AccountRegistrationInput) {
+  const details = profileDetails(input);
+  const { error: schemaError } = await client.from('profiles').select('id').limit(0);
+  // An anonymous account cannot read profiles. A missing table must stop signup before Auth writes a user.
+  if (schemaError?.code === 'PGRST205' || schemaError?.code === '42P01') {
+    throw new Error('O registo ainda está a ser preparado. Tenta novamente mais tarde.');
+  }
+  if (schemaError && schemaError.code !== '42501') {
+    throw new Error('Não foi possível verificar se o registo está disponível. Tenta novamente.');
+  }
+
+  const { data, error } = await client.auth.signUp({
+    email: normalizedEmail(input.email),
+    password: input.password,
+    options: { data: details, emailRedirectTo: getAuthRedirectUrl() },
+  });
+  if (error) throw new Error(getAuthErrorMessage(error, 'Não foi possível criar a conta. Tenta novamente.'));
+  return data;
+}
+
+export async function saveSupabaseProfile(
+  client: AccountClient, profile: AccountProfile, input: AccountProfileInput, onSaved: (profile: AccountProfile) => void,
+) {
+  const patch: ProfileDetails = { ...profileDetails(input), location: input.location.trim() || null };
+  const email = normalizedEmail(input.email);
+  if (!/^[^\s@]+@[^\s@]+$/.test(email)) return 'Escreve um endereço de e-mail válido.';
+
+  const { data, error } = await client.from('profiles').update(patch).eq('id', profile.id).select(profileColumns).single();
+  if (error) return 'Não foi possível guardar os dados do perfil.';
+  onSaved(profileFromRow(data, profile.email));
+
+  if (email === normalizedEmail(profile.email ?? '')) return undefined;
+  const { data: session, error: sessionError } = await client.auth.getSession();
+  if (sessionError || session.session?.user.id !== profile.id) {
+    return 'Os dados do perfil foram guardados. Volta a iniciar sessão para alterares o e-mail.';
+  }
+  const { data: updated, error: emailError } = await client.auth.updateUser({ email }, { emailRedirectTo: getAuthRedirectUrl() });
+  if (emailError) {
+    return `Os dados do perfil foram guardados. ${getAuthErrorMessage(emailError, 'Não foi possível pedir a alteração de e-mail.')}`;
+  }
+  if (updated.user.email === email) {
+    onSaved(profileFromRow(data, email));
+    return undefined;
+  }
+  return { notice: 'Perfil atualizado. Verifica as caixas de correio para confirmares a alteração do endereço de e-mail.' };
+}
+
+export async function changeSupabasePassword(client: AccountClient, userId: string, input: AccountPasswordInput) {
+  if (!input.currentPassword || !input.newPassword.trim()) return 'Preenche a palavra-passe atual e a nova palavra-passe.';
+  const { data: session, error: sessionError } = await client.auth.getSession();
+  if (sessionError || session.session?.user.id !== userId) return 'Volta a iniciar sessão para alterares a palavra-passe.';
+  const { error } = await client.auth.updateUser({ current_password: input.currentPassword, password: input.newPassword });
+  if (error) return getAuthErrorMessage(error, 'Não foi possível alterar a palavra-passe.');
+  return undefined;
+}

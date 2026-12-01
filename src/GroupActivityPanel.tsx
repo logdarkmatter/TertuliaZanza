@@ -1,0 +1,502 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Bell, CalendarDays, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, UsersRound } from 'lucide-react';
+import {
+  cancelEvent, deleteEventPost, editEventPost, getEventAgendaPeriod, getEventAttendees, getEventPosts, getEventResponseCounts,
+  getGroupEventHistory, getGroupEventHref, getLisbonDate,
+  getModerationPosts, getNotifications, hasGossiped, publishEventPost, publishGossip, respondToEvent, saveEvent,
+} from './activity';
+import type { EventPost, EventResponse, GroupEvent, GroupNotification } from './activity';
+import { canManageGroup, isGroupMember } from './domain';
+import type { Group, GroupFeatureProps, Person } from './domain';
+import { getShareUrl } from './share';
+import './activity.css';
+
+const calendarDate = new Intl.DateTimeFormat('pt-PT', {
+  dateStyle: 'long',
+  timeZone: 'Europe/Lisbon',
+});
+
+const activityTime = new Intl.DateTimeFormat('pt-PT', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Lisbon',
+});
+
+const calendarMonth = new Intl.DateTimeFormat('pt-PT', { month: 'short', timeZone: 'Europe/Lisbon' });
+
+function EventDate({ date }: { date: string }) {
+  const calendarDay = new Date(`${date}T12:00:00Z`);
+  return (
+    <time className="activity-date" dateTime={date} aria-label={calendarDate.format(calendarDay)}>
+      <strong>{calendarDay.getUTCDate()}</strong><span>{calendarMonth.format(calendarDay).replace('.', '')}</span>
+    </time>
+  );
+}
+
+type EventDraft = Omit<GroupEvent, 'id' | 'cancelled' | 'responses'>;
+
+const responseOptions = [
+  { value: 'yes', label: 'Sim' },
+  { value: 'no', label: 'Não' },
+  { value: 'maybe', label: 'Talvez' },
+] as const;
+
+function EventAttendance({ group, actorId, event, onRespond }: {
+  group: Group;
+  actorId: string;
+  event: GroupEvent;
+  onRespond: (response: EventResponse) => void;
+}) {
+  const counts = getEventResponseCounts(group, event);
+  const currentResponse = event.responses?.[actorId];
+
+  return (
+    <fieldset className="activity-rsvp">
+      <legend>Vais a este evento?</legend>
+      <div className="activity-rsvp__options">
+        {responseOptions.map(({ value, label }) => {
+          const count = counts[value];
+          return (
+            <button key={value} type="button" className="button button--quiet activity-rsvp__choice"
+              aria-pressed={currentResponse === value} aria-label={`${label}, ${count} ${count === 1 ? 'resposta' : 'respostas'}`}
+              onClick={() => onRespond(value)}>
+              {label}<span className="activity-rsvp__count" aria-hidden="true">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function EventAttendees({ group, event, expanded }: { group: Group; event: GroupEvent; expanded: boolean }) {
+  const attendees = getEventAttendees(group, event);
+
+  return (
+    <details className="activity-event-disclosure" open={expanded || undefined}>
+      <summary>
+        <UsersRound size={17} aria-hidden="true" />
+        <span>Quem vai</span>
+        <span className="activity-event-disclosure__count" aria-hidden="true">{attendees.length}</span>
+        <ChevronDown className="activity-event-disclosure__chevron" size={17} aria-hidden="true" />
+      </summary>
+      {attendees.length === 0 ? (
+        <p className="activity-event-disclosure__empty">Ainda ninguém confirmou presença.</p>
+      ) : (
+        <ul className="activity-event-attendees" role="list" aria-label="Participantes confirmados">
+          {attendees.map((person) => (
+            <li key={person.id}>
+              <span className="avatar" style={{ backgroundColor: person.color }} aria-hidden="true">{person.initials}</span>
+              <span>{person.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
+function DiscussionPost({ post, editable, onEdit, onDelete }: {
+  post: EventPost;
+  editable: boolean;
+  onEdit: (message: string) => string | undefined;
+  onDelete: () => string | undefined;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string>();
+
+  function submitEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (draft === undefined) return;
+    const result = onEdit(draft);
+    setError(result);
+    if (!result) setDraft(undefined);
+  }
+
+  return (
+    <li className="activity-post activity-discussion-post">
+      <div className="activity-post__meta">
+        <strong>{post.authorName}</strong>
+        <time dateTime={post.publishedAt}>{activityTime.format(new Date(post.publishedAt))}</time>
+        {post.editedAt && <span className="activity-discussion-post__edited">Editada</span>}
+      </div>
+      {draft !== undefined ? (
+        <form className="activity-event-form" onSubmit={submitEdit}>
+          <label>Editar publicação
+            <textarea aria-label="Editar publicação" value={draft} rows={2}
+              onChange={(input) => { setDraft(input.target.value); setError(undefined); }} autoFocus required />
+          </label>
+          <div className="activity-actions">
+            <button type="submit" className="button button--primary" disabled={!draft.trim()}>Guardar publicação</button>
+            <button type="button" className="button button--quiet" onClick={() => { setDraft(undefined); setError(undefined); }}>Cancelar</button>
+          </div>
+        </form>
+      ) : <p className="activity-copy">{post.text}</p>}
+      {editable && draft === undefined && (confirming ? (
+        <div className="activity-post">
+          <p className="activity-copy">Queres apagar esta publicação?</p>
+          <div className="activity-actions">
+            <button type="button" className="button activity-danger" onClick={() => setError(onDelete())}>Confirmar eliminação</button>
+            <button type="button" className="button button--quiet" onClick={() => { setConfirming(false); setError(undefined); }}>Cancelar</button>
+          </div>
+        </div>
+      ) : (
+        <div className="activity-discussion-post__tools">
+          <button type="button" aria-label="Editar publicação" onClick={() => { setDraft(post.text); setError(undefined); }}>Editar</button>
+          <button type="button" aria-label="Apagar publicação" onClick={() => { setConfirming(true); setError(undefined); }}>Apagar</button>
+        </div>
+      ))}
+      {error && <p className="activity-error" role="alert">{error}</p>}
+    </li>
+  );
+}
+
+function EventDiscussion({ group, actor, onUpdate, event, expanded }: GroupFeatureProps & { event: GroupEvent; expanded: boolean }) {
+  const posts = getEventPosts(group, event.id);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState<string>();
+
+  function submit(eventForm: FormEvent<HTMLFormElement>) {
+    eventForm.preventDefault();
+    const result = onUpdate((current) => publishEventPost(current, actor.id, event.id, message), 'Publicação adicionada ao evento.');
+    setError(result);
+    if (!result) setMessage('');
+  }
+
+  return (
+    <details className="activity-event-disclosure" open={expanded || undefined}>
+      <summary>
+        <MessageCircle size={17} aria-hidden="true" />
+        <span>Publicações</span>
+        <span className="activity-event-disclosure__count" aria-hidden="true">{posts.length}</span>
+        <ChevronDown className="activity-event-disclosure__chevron" size={17} aria-hidden="true" />
+      </summary>
+      <div className="activity-event-discussion">
+        {posts.length > 0 ? (
+          <ol className="activity-event-discussion__posts" role="list" aria-label="Publicações do evento">
+            {posts.map((post) => (
+              <DiscussionPost key={post.id} post={post} editable={post.authorId === actor.id}
+                onEdit={(text) => onUpdate((current) => editEventPost(current, actor.id, event.id, post.id, text), 'Publicação atualizada.')}
+                onDelete={() => onUpdate((current) => deleteEventPost(current, actor.id, event.id, post.id), 'Publicação apagada.')} />
+            ))}
+          </ol>
+        ) : <p className="activity-event-disclosure__empty">Ainda não há publicações neste evento.</p>}
+        <form className="activity-event-form" onSubmit={submit}>
+          <label>Escreve uma publicação
+            <textarea value={message} rows={2} onChange={(input) => { setMessage(input.target.value); setError(undefined); }} required />
+          </label>
+          {error && <p className="activity-error" role="alert">{error}</p>}
+          <div className="activity-actions">
+            <button type="submit" className="button button--primary" disabled={!message.trim()}>Publicar</button>
+          </div>
+        </form>
+      </div>
+    </details>
+  );
+}
+
+function EventShare({ href, focused }: { href: string; focused: boolean }) {
+  const [copyState, setCopyState] = useState<'copied' | 'manual'>();
+  const url = getShareUrl(href);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyState('copied');
+    } catch {
+      setCopyState('manual');
+    }
+  }
+
+  return (
+    <div className="activity-event-share">
+      <div className="activity-actions">
+        {!focused && <a className="button button--quiet" href={href}>Ver evento</a>}
+        <button type="button" className="button button--quiet" onClick={copy}>
+          <Link size={16} aria-hidden="true" /> Copiar link
+        </button>
+        {copyState === 'copied' && <span className="activity-event-share__status" role="status">Link copiado.</span>}
+      </div>
+      {copyState === 'manual' && (
+        <label className="activity-event-form activity-event-share__fallback">Link do evento
+          <input value={url} readOnly autoFocus onFocus={(event) => event.currentTarget.select()} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+function AgendaPanel({ group, actor, onUpdate, eventId }: GroupFeatureProps & { eventId?: string }) {
+  const events = getGroupEventHistory(group);
+  const canEdit = canManageGroup(group, actor.id);
+  const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
+  const [editor, setEditor] = useState<{ id?: string; draft: EventDraft }>();
+  const [confirmId, setConfirmId] = useState<string>();
+  const [error, setError] = useState('');
+  const today = getLisbonDate();
+  const visibleEvents = events.filter((event) => eventId === undefined ? getEventAgendaPeriod(event, today) === period : event.id === eventId);
+  if (eventId === undefined && period === 'past') visibleEvents.reverse();
+
+  function startEditing(event?: GroupEvent) {
+    setConfirmId(undefined);
+    setError('');
+    setEditor(event
+      ? { id: event.id, draft: { title: event.title, date: event.date, time: event.time, location: event.location, description: event.description } }
+      : { draft: { title: '', date: getLisbonDate(), time: '', location: '', description: '' } });
+  }
+
+  function changeField(field: keyof EventDraft, value: string) {
+    setEditor((current) => current && { ...current, draft: { ...current.draft, [field]: value } });
+  }
+
+  function submitEvent(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editor) return;
+    const result = onUpdate((current) => saveEvent(current, actor.id, editor.draft, editor.id), editor.id ? 'Evento atualizado.' : 'Evento criado.');
+    setError(result ?? '');
+    if (!result) {
+      setEditor(undefined);
+      if (eventId === undefined) setPeriod(editor.draft.date < today ? 'past' : 'upcoming');
+    }
+  }
+
+  function confirmCancellation(id: string) {
+    const result = onUpdate((current) => cancelEvent(current, actor.id, id), 'Evento cancelado.');
+    setError(result ?? '');
+    if (!result) setConfirmId(undefined);
+  }
+
+  function saveResponse(id: string, response: EventResponse) {
+    const result = onUpdate((current) => respondToEvent(current, actor.id, id, response), 'Resposta guardada.');
+    setError(result ?? '');
+  }
+
+  return (
+    <section className="activity-panel" aria-labelledby="activity-agenda-heading">
+      <header className="activity-heading">
+        <div className="activity-heading__title">
+          <span className="activity-heading__icon"><CalendarDays size={20} aria-hidden="true" /></span>
+          <div>
+            <h2 id="activity-agenda-heading">{eventId === undefined ? 'Agenda do grupo' : 'Evento'}</h2>
+            {eventId === undefined && <p>Encontros e planos partilhados com os membros.</p>}
+          </div>
+        </div>
+        {eventId !== undefined ? (
+          <a className="button button--quiet" href={getGroupEventHref(group.id)}>Voltar à agenda do grupo</a>
+        ) : canEdit && !editor && (
+          <button type="button" className="button button--primary" onClick={() => startEditing()}>
+            <Plus size={17} aria-hidden="true" /> Criar evento
+          </button>
+        )}
+      </header>
+
+      {eventId === undefined && (
+        <div className="activity-actions activity-agenda-period" role="group" aria-label="Filtrar eventos">
+          <button className={`button ${period === 'upcoming' ? 'button--primary' : 'button--quiet'}`} type="button"
+            aria-pressed={period === 'upcoming'} onClick={() => setPeriod('upcoming')}>Próximos</button>
+          <button className={`button ${period === 'past' ? 'button--primary' : 'button--quiet'}`} type="button"
+            aria-pressed={period === 'past'} onClick={() => setPeriod('past')}>Passados</button>
+        </div>
+      )}
+
+      {canEdit && editor && (
+        <form className="activity-card activity-event-form" onSubmit={submitEvent}>
+          <h3>{editor.id ? 'Editar evento' : 'Novo evento'}</h3>
+          <label>Título do evento<input value={editor.draft.title} maxLength={100} onChange={(event) => changeField('title', event.target.value)} required /></label>
+          <div className="activity-event-form__columns">
+            <label>Data<input type="date" value={editor.draft.date} onChange={(event) => changeField('date', event.target.value)} required /></label>
+            <label>Hora<input type="time" value={editor.draft.time} onChange={(event) => changeField('time', event.target.value)} /></label>
+          </div>
+          <label>Local<input value={editor.draft.location} maxLength={120} onChange={(event) => changeField('location', event.target.value)} /></label>
+          <label>Descrição do evento<textarea value={editor.draft.description} maxLength={500} rows={3} onChange={(event) => changeField('description', event.target.value)} /></label>
+          <div className="activity-actions">
+            <button type="submit" className="button button--primary">{editor.id ? 'Guardar alterações' : 'Publicar evento'}</button>
+            <button type="button" className="button button--quiet" onClick={() => { setEditor(undefined); setError(''); }}>Fechar</button>
+          </div>
+        </form>
+      )}
+
+      {error && <p className="activity-error" role="alert">{error}</p>}
+      {visibleEvents.length === 0 && !editor && (
+        <p className="activity-card activity-empty">
+          {eventId !== undefined ? 'Este evento já não está disponível.'
+            : period === 'upcoming' ? 'Ainda não há próximos eventos neste grupo.' : 'Ainda não há eventos passados ou cancelados neste grupo.'}
+        </p>
+      )}
+      {visibleEvents.length > 0 && (
+        <ul className="activity-list">
+          {visibleEvents.map((event) => (
+            <li className="activity-card activity-event" key={event.id}>
+              <EventDate date={event.date} />
+              <div className="activity-event__content">
+                <div className="activity-event__title">
+                  <h3>{event.title}</h3>
+                  {event.cancelled && <span className="activity-event__status">Cancelado</span>}
+                </div>
+                {(event.time || event.location) && (
+                  <div className="activity-event__meta">
+                    {event.time && <span><Clock size={15} aria-hidden="true" /> <time dateTime={`${event.date}T${event.time}`}>{event.time}</time></span>}
+                    {event.location && <span><MapPin size={15} aria-hidden="true" /> {event.location}</span>}
+                  </div>
+                )}
+                {event.description && <p className="activity-copy">{event.description}</p>}
+                {!event.cancelled && <EventAttendance group={group} actorId={actor.id} event={event}
+                  onRespond={(response) => saveResponse(event.id, response)} />}
+                <div className="activity-event__controls">
+                  <EventShare href={getGroupEventHref(group.id, event.id)} focused={eventId !== undefined} />
+                  {canEdit && !event.cancelled && (
+                    confirmId === event.id ? (
+                      <div className="activity-actions">
+                        <button type="button" className="button activity-danger" onClick={() => confirmCancellation(event.id)}>Confirmar cancelamento</button>
+                        <button type="button" className="button button--quiet" onClick={() => setConfirmId(undefined)}>Voltar</button>
+                      </div>
+                    ) : (
+                      <div className="activity-actions">
+                        <button type="button" className="button button--quiet" aria-label={`Editar evento ${event.title}`} onClick={() => startEditing(event)}>Editar</button>
+                        <button type="button" className="button button--quiet" aria-label={`Cancelar evento ${event.title}`} onClick={() => { setConfirmId(event.id); setEditor(undefined); setError(''); }}>Cancelar evento</button>
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
+              <div className="activity-event__extras">
+                {!event.cancelled && <EventAttendees group={group} event={event} expanded={eventId !== undefined} />}
+                <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded={eventId !== undefined} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function GossipPanel({ group, actor, onUpdate }: GroupFeatureProps) {
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [today, setToday] = useState(getLisbonDate);
+  const usedQuota = hasGossiped(group, actor.id, today);
+  const posts = getModerationPosts(group).filter((post) => !post.hidden);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(getLisbonDate()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  function submitGossip(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = onUpdate((current) => publishGossip(current, actor.id, message), 'Gossip publicado.');
+    setError(result ?? '');
+    if (!result) { setMessage(''); setToday(getLisbonDate()); }
+  }
+
+  return (
+    <section className="activity-panel" aria-labelledby="activity-gossip-heading">
+      <header className="activity-heading">
+        <div className="activity-heading__title">
+          <span className="activity-heading__icon activity-heading__icon--sun"><MessageCircle size={20} aria-hidden="true" /></span>
+          <div><h2 id="activity-gossip-heading">Mural de gossip</h2><p>Cada membro pode publicar uma mensagem anónima por dia.</p></div>
+        </div>
+      </header>
+
+      {usedQuota ? <p className="activity-card activity-empty">Já publicaste hoje. Podes voltar a publicar amanhã.</p> : (
+        <form className="activity-card activity-event-form" onSubmit={submitGossip}>
+          <label>O que queres contar?<textarea value={message} maxLength={500} rows={3} onChange={(event) => setMessage(event.target.value)} required /></label>
+          <div className="activity-actions"><button type="submit" className="button button--primary">Publicar anonimamente</button></div>
+        </form>
+      )}
+
+      {error && <p className="activity-error" role="alert">{error}</p>}
+      {posts.length === 0 ? <p className="activity-card activity-empty">Ainda não há gossip neste grupo.</p> : (
+        <ul className="activity-list" aria-label="Publicações anónimas">
+          {posts.map((post) => (
+            <li className="activity-card activity-post" key={post.id}>
+              <div className="activity-post__meta"><strong>Anónimo</strong><time dateTime={post.publishedAt}>{activityTime.format(new Date(post.publishedAt))}</time></div>
+              <p className="activity-copy">{post.text}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function GroupActivityPanel({ section, eventId, ...props }: GroupFeatureProps & { section: 'agenda' | 'gossip'; eventId?: string }) {
+  if (!isGroupMember(props.group, props.actor.id)) return null;
+  const profileKey = `${props.group.id}:${props.actor.id}`;
+  return section === 'agenda' ? <AgendaPanel key={`${profileKey}:${eventId ?? ''}`} {...props} eventId={eventId} /> : <GossipPanel key={profileKey} {...props} />;
+}
+
+const notificationLabels: Record<GroupNotification['kind'], string> = {
+  created: 'Novo evento', updated: 'Evento alterado', cancelled: 'Evento cancelado',
+};
+
+function readNoticeIds(key: string): Set<string> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return new Set(Array.isArray(saved) ? saved.filter((value): value is string => typeof value === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function ProfileNotifications({ groups, actor }: { groups: Group[]; actor: Person }) {
+  const storageKey = `tertulia:notifications:read:${actor.id}`;
+  const [read, setRead] = useState(() => readNoticeIds(storageKey));
+  const menu = useRef<HTMLDetailsElement>(null);
+  const notifications = getNotifications(groups, actor.id);
+  const count = notifications.filter((notification) => !read.has(notification.id)).length;
+
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      if (menu.current?.open && event.target instanceof Node && !menu.current.contains(event.target)) menu.current.open = false;
+    }
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, []);
+
+  function markRead(ids: string[]) {
+    const next = new Set([...read, ...ids]);
+    setRead(next);
+    try { localStorage.setItem(storageKey, JSON.stringify([...next])); } catch {
+      // The in-memory read state remains available for this visit.
+    }
+  }
+
+  return (
+    <details ref={menu} className="activity-notices" onKeyDown={(event) => {
+      if (event.key === 'Escape' && menu.current?.open) {
+        menu.current.open = false;
+        menu.current.querySelector('summary')?.focus();
+      }
+    }}>
+      <summary aria-label={count ? `Notificações (${count} por ler)` : 'Notificações'} title="Notificações" className="icon-button activity-notices__toggle">
+        <Bell size={20} aria-hidden="true" />
+        {count > 0 && <span className="activity-notices__count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
+      </summary>
+      <div className="activity-notices__panel">
+        <header><h2>Notificações</h2>{count > 0 && <button type="button" onClick={() => markRead(notifications.map((notification) => notification.id))}>Marcar como lidas</button>}</header>
+        {notifications.length === 0 ? <p>Ainda não tens notificações.</p> : (
+          <ul aria-label="Notificações de eventos">
+            {notifications.map((notification) => (
+              <li key={notification.id}>
+                <a className={read.has(notification.id) ? undefined : 'activity-notices__unread'} href={getGroupEventHref(notification.groupId, notification.eventId)}
+                  onClick={() => { markRead([notification.id]); if (menu.current) menu.current.open = false; }}>
+                  <strong>{notificationLabels[notification.kind]}</strong>
+                  <span>{notification.eventTitle} · {notification.groupName}</span>
+                  <time dateTime={notification.publishedAt}>{activityTime.format(new Date(notification.publishedAt))}</time>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
+  );
+}
+
+export function AccountNotifications(props: { groups: Group[]; actor: Person }) {
+  return <ProfileNotifications key={props.actor.id} {...props} />;
+}

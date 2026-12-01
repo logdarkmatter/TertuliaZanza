@@ -1,2 +1,110 @@
-# TertuliaZanza
-Tertulia Zanza
+# Tertúlia Zanza (TZ)
+
+An app for groups of friends, built with React, TypeScript, and Vite. Supabase supports real accounts and profiles. The group features are a browser-based prototype. See the [requirements and UML diagrams](Tertulia-Requirements-UML.md) for the planned features and data model.
+
+## Run locally
+
+With Node.js 22.12 or later, run these commands from the project directory.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check the project and generate the production build in `dist/`.
+
+## Connect Supabase Auth
+
+1. Create a Supabase project for TZ. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_PUBLISHABLE_KEY` to its publishable key. The legacy `anon` key also works in that variable. Vite includes these values in the browser bundle, so keep Supabase secret and `service_role` keys out of all `VITE_` variables. Restart the dev server after editing `.env.local`. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Vite environment variables](https://vite.dev/guide/env-and-mode)
+2. Apply the [profile migration](supabase/migrations/20261201000000_create_profiles.sql) before creating accounts. Choose one method per project. Run the file in the project's **SQL Editor**, or use the Supabase CLI from the project directory. If the checkout has no Supabase CLI configuration, run `supabase init` before running the commands below. [Supabase migration deployment](https://supabase.com/docs/guides/deployment/database-migrations)
+
+   ```sh
+   supabase login
+   supabase link
+   supabase db push --remote
+   ```
+
+   The SQL Editor applies the SQL outside the CLI migration history. If you switch to the CLI later, link to the same project and check `supabase migration list --remote` before pushing. If version `20261201000000` is missing from the history and you have verified that the full SQL file was already applied, record it with `supabase migration repair 20261201000000 --status applied --remote`. Then use `supabase db push --remote` for subsequent migrations. [Migration history repair](https://supabase.com/docs/guides/deployment/database-migrations#step-3-if-the-migration-history-table-is-wrong)
+
+3. In **Authentication → Sign In / Providers → Email**, enable email sign-up and **Confirm email**. Keep **Secure email change** enabled so an address change requires confirmation at both the current and new addresses. Enable **Require current password when changing password** so Supabase validates the existing password before updating it. Keep the default confirmation and email-change templates with `{{ .ConfirmationURL }}` links. [Supabase Auth configuration](https://supabase.com/docs/guides/auth/general-configuration) · [Email templates](https://supabase.com/docs/guides/auth/auth-email-templates) · [Email changes](https://supabase.com/docs/reference/javascript/v1/auth-update) · [Password security](https://supabase.com/docs/guides/auth/password-security#require-current-password-when-changing-password)
+4. In **Authentication → URL Configuration**, set **Site URL** to `http://127.0.0.1:5173/` for a local-only project or `https://your-app.vercel.app/` for a deployed project. Add the exact confirmation URLs below to **Redirect URLs** for the environments you use. Replace `your-app.vercel.app` with the actual deployment domain. If one project serves both environments, keep the production **Site URL** and add both confirmation URLs. [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
+   | Environment | Redirect URL |
+   | --- | --- |
+   | Local | `http://127.0.0.1:5173/?auth=confirm` |
+   | Vercel | `https://your-app.vercel.app/?auth=confirm` |
+
+5. To open registration to the public with email confirmation, configure custom SMTP in the Supabase project. Supabase's built-in mail service is rate-limited and delivers only to team members in the project's organization. [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
+
+Use the app's registration form, which supplies the required profile details. Verify the setup by confirming a registration email, signing in, saving profile details, and signing out. Supabase Auth manages passwords and email addresses. PostgreSQL row-level security limits profile reads and updates to the signed-in owner. Group features still use browser storage scoped to each account. Demo accounts and their credentials stay in browser storage.
+
+### Temporary pilot before SMTP
+
+In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off for the pilot and save. A successful registration signs the user in immediately. Treat pilot email addresses as self-reported. Supabase marks them as confirmed without sending a verification email. After custom SMTP is ready, turn **Confirm email** back on and test the confirmation link with a fresh registration. [Supabase Auth configuration](https://supabase.com/docs/guides/auth/general-configuration)
+
+### Deploy to Vercel
+
+1. In Vercel, create a **New Project**, connect GitHub, and choose **Import** for the existing repository. Select the **Vite** preset, use the repository root, and set `npm run build` as the build command and `dist` as the output directory. [Import a Git repository](https://vercel.com/docs/git#deploying-a-git-repository) · [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)
+2. Before deploying, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` under **Environment Variables**, using the same project URL and publishable key as in `.env.local`. For an existing Vercel project, add these values to the **Production** environment in **Settings → Environment Variables**, save, and redeploy. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
+3. Click **Deploy**, then use the actual Vercel domain in the Supabase **Site URL** and confirmation redirect from step 4. Add the confirmation redirect for each preview domain where email confirmation will be tested. [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
+### Account modes
+
+| Configuration | Behavior |
+| --- | --- |
+| Valid Supabase URL and public key | Supabase Auth and profiles |
+| Both Supabase variables empty with `npm run dev` | Browser demo |
+| Both Supabase variables empty in a production build by default | Configuration required |
+| Both Supabase variables empty with `VITE_ACCOUNT_MODE=demo` | Browser demo, including production builds |
+| Only one Supabase variable set, or invalid configuration | Configuration required |
+
+## Try the browser demo
+
+- The demonstration profile is **Inês Almeida**. Open one of her groups to see its members, governance model, and officeholders.
+- Register with a name, test email, date of birth, gender, nationality, and test password. **Prefiro não dizer** is a valid gender choice. Select a country or territory from the nationality list. **Sobre mim** is optional. The date you enter determines the displayed 18+ status.
+- Open **O meu perfil** to edit your details or change your password. Accounts created before passwords were introduced can sign in with a blank password and set one from their profile. **Entrar como Inês** opens the built-in demo until a password is set for that profile.
+- Join a public group immediately in **Descobrir** or through **Entrar com código**. Every group has one code. Members can see and copy the code or its share link in **Convites**.
+- Private groups require a valid code. Private Anarchy groups admit people immediately. In private presidential groups and republics with a king, **Convites** shows requests for members to vote on. Try `CONVITE` to request entry to the private demo group **Clube dos Planos**. The threshold is 51% of current members, rounded up to a whole person. At that threshold, votes in favor move the request to the current president or king for a final decision, and votes against reject it. Applicants can follow their status in **Os meus pedidos de entrada**.
+- In **Criar grupo**, choose the visibility and governance model. The founder becomes the first president in a presidential group or the first king in a republic with a king. Select **Adicionar ministério** for each ministry and open **Decretos e constituição** to add any initial laws.
+- **Visão geral** displays the group's photograph, flag, and anthem. A group manager can update the media. **Clube do Pôr do Sol** has sample media to try. When the group has an election, the overview displays its current stage and links to the action available to the member.
+- Open **Decretos** or **Constituição** to publish formatted text, preview it, and read previous versions. The editor supports headings, bold, italics, and lists. The current model and delegated powers determine who can publish.
+- In **Eleições**, any member can propose or endorse an election. When proposing a leadership election, use **Selecionar todos** to add all eligible candidates at once. The proposal counts as its author's endorsement. Use **Perfil de demonstração** to gather support from at least 75% of current group members, then cast secret ballots as eligible members. The vote runs for the duration selected in the proposal, starting when it reaches the threshold. Managers can close voting early and close older ballots that have no deadline. Once voting ends, the aggregate result appears when the app is running or next opens. An outcome requires more than half of the votes cast, with no quorum.
+- **Executivo** separates current government management from **Histórico**. Members can see the current government and the organizational charts of past governments. The president and platform administrators can edit a presidential executive. The king and platform administrators can edit a monarchy executive. Presidential ministries can report to the president or another ministry.
+- **Agenda** supports creating, editing, and cancelling events, with in-app notifications to members. Use the **Próximos** and **Passados** filters to find events. The past list also includes cancelled events. Event links and new notifications open the specific event, where members can respond **Sim**, **Não**, or **Talvez** and see the confirmed attendees and response counts.
+- Each event has its own discussion where group members can publish text posts with their name and publication time. Members can edit or delete their own posts. The discussion remains available after the event is edited or cancelled.
+- In **Gossip**, each member can post anonymously once per group per day in the Lisbon time zone.
+- Group managers can use **Encerrar grupo** in **Visão geral** to archive their group. **Administração**, available to Inês Almeida, can archive or reactivate any group and moderate anonymous posts.
+
+## Project structure
+
+- `src/domain.ts` contains demonstration profiles, group and membership operations, permission checks, and versioned local persistence. `src/accounts.ts` handles shared account validation, age calculation, and the browser demo's accounts and passwords.
+- `src/supabase.ts` connects to Supabase Auth and the profiles table. `supabase/migrations/` contains the profile schema, permissions, and signup trigger.
+- `src/admissions.ts` handles entry requests, member votes, and the final admission decision. `src/rules.ts`, `src/governance.ts`, and `src/activity.ts` contain the operations for rules and versions, elections and officeholders, and the calendar and gossip feed.
+- `public/images/` contains the generated demonstration photographs.
+
+The app's user-facing copy is in European Portuguese. Source identifiers, data models, and technical documentation use English. The demo profile selector simulates different members, and demo account sessions are local to the tab.
+
+## Demo photography
+
+The built-in image generation tool produced these four photographs. The WebP files in `public/images/` are the versions used by the app.
+
+<details>
+<summary>Generation prompts</summary>
+
+**`hero-friends.webp`**
+
+Natural photorealistic editorial photograph for the right half of a bright European Portuguese friends-group app dashboard. Landscape image with a clean legible composition, taken in a small Alentejo hilltop village on a sunny spring afternoon. Four real-looking adult friends aged 25–35 casually joking and walking together, some in lively blue, terracotta or mustard clothes, one with a bicycle at their side. Warm candid expressions, easy friendship, relaxed documentary photography, realistic body language. Classic whitewashed Alentejo houses with blue lower trim and simple terracotta roofs, one soft green cork oak, a glimpse of the open golden countryside through the street at left. Distinctive local details, intentionally modern and fresh color grading, warm sunshine, naturally rich blue sky, beautiful clear textures. Frame the four friends together near center without crowding frame, both the people and village stay visible when the photo is cropped a little on the left or right. No food, no restaurant, no typography, no logos, no watermarks.
+
+**`sunset-club.webp`**
+
+Natural photorealistic landscape editorial image for a friends group card. A group of four young adult Portuguese friends in casual colorful layers laughing together on a low stone wall near Monsaraz, seen from a pleasantly distant three-quarter angle. Golden evening light, open rolling Alentejo countryside and a few cork oaks beyond, small pale hilltop village in the distance, uncluttered composition. One small pop of tomato-red clothing to make the warm image lively. Contemporary documentary travel photography with natural colors. Compose for a short panoramic crop with the friends centrally on the horizontal strip. No tables, no food, no text, no logo.
+
+**`off-route.webp`**
+
+Natural photorealistic landscape editorial image for a Portuguese friends hiking group. Three adults with small bright day packs walking away along a rust-colored trail through open cork-oak woodland in Serra d’Ossa, Alentejo. In the foreground a few wildflowers and soft warm grass. Lively spring green, clear morning sunshine, fresh sky, casual friends out for a walk, contemporary editorial travel photography, no outdoor brand logos. Position the people and path in the middle horizontal band so it crops well to a short wide thumbnail. No buildings, no food, no text, no watermark.
+
+**`star-watch.webp`**
+
+Natural photorealistic landscape editorial image for a Portuguese friend group devoted to stargazing. Three casually dressed young adult friends seen in silhouette, outside with a compact telescope by the Alqueva reservoir at the end of blue hour. Broad horizon of the Alentejo, low hill and quiet lake, true night sky with discernible stars over a gradient from violet to cobalt. One warm amber torch in a person's hand so the friendship reads visually. Relaxed candid arrangement, natural editorial photo, sophisticated clean composition. Keep the friends and the lavender horizon near the middle horizontal band for short wide crop. No party tables, food, indoor bar, branding, or text.
+
+</details>

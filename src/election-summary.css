@@ -1,0 +1,38 @@
+.election-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.election-summary__icon {
+  display: grid;
+  place-items: center;
+  width: 2.45rem;
+  height: 2.45rem;
+  border-radius: .75rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.election-summary__copy { min-width: 0; overflow-wrap: anywhere; }
+.election-summary__heading { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .55rem; }
+.election-summary__heading h2 { font: 745 1.05rem/1.2 var(--display); }
+.election-summary__copy p { margin-top: .2rem; color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.election-summary__status {
+  padding: .15rem .45rem;
+  border-radius: 1rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+@media (max-width: 480px) {
+  .election-summary { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .election-summary > .button { grid-column: 2; justify-self: start; }
+}

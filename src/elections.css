@@ -1,0 +1,24 @@
+.election-candidates__select-all {
+  width: fit-content;
+  margin-block-end: .5rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.election-support__progress {
+  width: min(100%, 22rem);
+  height: .75rem;
+  margin-block: .2rem .45rem;
+  accent-color: var(--accent);
+}
+
+:root[data-theme='dark'] .election-support__progress {
+  appearance: none;
+  border: 1px solid var(--control-line);
+  border-radius: .45rem;
+  background: var(--control-bg);
+  overflow: hidden;
+}
+:root[data-theme='dark'] .election-support__progress::-webkit-progress-bar { background: var(--control-bg); }
+:root[data-theme='dark'] .election-support__progress::-webkit-progress-value { background: var(--accent); }
+:root[data-theme='dark'] .election-support__progress::-moz-progress-bar { background: var(--accent); }
