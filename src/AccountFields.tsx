@@ -10,11 +10,15 @@ import { getPasswordRequirements } from './passwords';
 type GenderValue = AccountProfileInput['gender'];
 const nationalityOptions = getNationalityOptions();
 
+export function RequiredMark() {
+  return <span className="account-form__required" aria-hidden="true">*</span>;
+}
+
 export function FieldLabel({ htmlFor, required, children }: { htmlFor: string; required?: boolean; children: ReactNode }) {
   return (
     <div className="account-form__label">
       <label htmlFor={htmlFor}>{children}</label>
-      {required && <span className="account-form__required" aria-hidden="true">*</span>}
+      {required && <RequiredMark />}
     </div>
   );
 }

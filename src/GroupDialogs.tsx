@@ -1,9 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Archive, Crown, Globe2, KeyRound, Landmark, LockKeyhole, Plus, UsersRound, X } from 'lucide-react';
+import { FieldError, FieldLabel, RequiredMark } from './AccountFields';
 import { requiresAdmissionApproval } from './admissions';
 import { governance } from './domain';
 import type { GroupInput, Model, Visibility } from './domain';
+import { useFormValidation } from './formValidation';
 import { IdentityMediaFields, useIdentityMedia } from './IdentityMediaFields';
 import { constitutionTextLimit, decreeTextLimit, decreeTitleLimit } from './rules';
 import type { DecreeDraft } from './rules';
@@ -139,10 +141,18 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
   const { error: formError, setError: setFormError, pending, runSubmission } = useDialogSubmission('Não foi possível criar o grupo. Tenta novamente.');
   const nextOfficeId = useRef(0);
   const officeFocus = useRef<number | 'add' | null>(null);
-  const rulesDetailsRef = useRef<HTMLDetailsElement>(null);
   const nextDecreeId = useRef(0);
   const decreeFocus = useRef<number | 'add' | null>(null);
   const fieldId = useId();
+  const fieldErrors: Record<string, string | undefined> = {
+    name: name.trim() ? undefined : 'Escreve o nome do grupo.',
+  };
+  for (const decree of decreeDrafts) {
+    if (!decree.title.trim()) fieldErrors[`decree-${decree.id}`] = 'Escreve o título do decreto.';
+    if (!decree.text.trim()) fieldErrors[`decree-text-${decree.id}`] = 'Escreve o texto do decreto.';
+  }
+  const validation = useFormValidation(fieldErrors);
+  const nameField = validation.field('name');
 
   useLayoutEffect(() => {
     if (officeFocus.current === null) return;
@@ -197,20 +207,8 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || identityEditor.reading !== null) return;
-    if (!name.trim()) {
-      setFormError('Escreve o nome do grupo.');
-      event.currentTarget.querySelector<HTMLInputElement>('[name="name"]')?.focus();
-      return;
-    }
-
-    const incompleteDecree = decreeDrafts.find((decree) => !decree.title.trim() || !decree.text.trim());
-    if (incompleteDecree) {
-      setFormError('Preenche o título e o texto de cada decreto ou remove o rascunho.');
-      if (rulesDetailsRef.current) rulesDetailsRef.current.open = true;
-      const field = incompleteDecree.title.trim() ? `decree-text-${incompleteDecree.id}` : `decree-${incompleteDecree.id}`;
-      document.getElementById(`${fieldId}-${field}`)?.focus();
-      return;
-    }
+    setFormError('');
+    if (!validation.check()) return;
 
     const offices = model === 'assembly' ? [] : officeDrafts[model].map((office) => office.name);
     void runSubmission(() => onSubmit({
@@ -233,24 +231,28 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
       onClose={onClose}
       pending={pending}
     >
-      <form className="td-dialog__form" onSubmit={submit} onChange={() => setFormError('')}>
+      <form className="td-dialog__form" ref={validation.formRef} onSubmit={submit} onChange={() => setFormError('')} noValidate>
         <div className="td-dialog__body">
           <fieldset className="td-dialog__fields" disabled={pending} aria-busy={pending}>
-            <label className="td-field">
-              <span>Nome do grupo</span>
-              <input name="name" data-initial-focus required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex. Clube do Pôr do Sol" />
-            </label>
+            <div className="td-field">
+              <FieldLabel htmlFor={`${fieldId}-name`} required>Nome do grupo</FieldLabel>
+              <input id={`${fieldId}-name`} name="name" data-initial-focus required maxLength={64} value={name}
+                onChange={(event) => setName(event.target.value)} onBlur={nameField.onBlur}
+                aria-invalid={nameField.error ? true : undefined} aria-describedby={nameField.error ? `${fieldId}-name-error` : undefined}
+                placeholder="Ex. Clube do Pôr do Sol" />
+              <FieldError id={`${fieldId}-name-error`} error={nameField.error} />
+            </div>
             <label className="td-field">
               <span>Descrição <span className="td-optional" aria-hidden="true">Opcional</span></span>
               <textarea name="description" rows={2} maxLength={360} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="O que é que junta este grupo de amigos?" />
             </label>
 
             <fieldset className="td-choices">
-              <legend>Visibilidade</legend>
+              <legend>Visibilidade <RequiredMark /></legend>
               <div className="td-choices__options td-choices__options--two">
                 {visibilityOptions.map(({ value, label, description: optionDescription, Icon }) => (
                   <label className="td-choice" key={value}>
-                    <input name="visibility" type="radio" value={value} checked={visibility === value} onChange={() => setVisibility(value)} aria-labelledby={`${fieldId}-${value}`} aria-describedby={`${fieldId}-${value}-hint`} />
+                    <input name="visibility" type="radio" value={value} checked={visibility === value} required onChange={() => setVisibility(value)} aria-labelledby={`${fieldId}-${value}`} aria-describedby={`${fieldId}-${value}-hint`} />
                     <Icon size={18} aria-hidden="true" />
                     <span className="td-choice__label" id={`${fieldId}-${value}`}>{label}</span>
                     <span className="td-choice__description" id={`${fieldId}-${value}-hint`}>{optionDescription}</span>
@@ -260,11 +262,11 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
             </fieldset>
 
             <fieldset className="td-choices" aria-describedby={`${fieldId}-admission-hint`}>
-              <legend>Modelo de governação</legend>
+              <legend>Modelo de governação <RequiredMark /></legend>
               <div className="td-choices__options td-choices__options--three">
                 {modelOptions.map(({ value, Icon }) => (
                   <label className="td-choice" key={value}>
-                    <input name="model" type="radio" value={value} checked={model === value} onChange={() => setModel(value)} aria-labelledby={`${fieldId}-${value}`} aria-describedby={`${fieldId}-${value}-hint`} />
+                    <input name="model" type="radio" value={value} checked={model === value} required onChange={() => setModel(value)} aria-labelledby={`${fieldId}-${value}`} aria-describedby={`${fieldId}-${value}-hint`} />
                     <Icon size={18} aria-hidden="true" />
                     <span className="td-choice__label" id={`${fieldId}-${value}`}>{governance[value].label}</span>
                     <span className="td-choice__description" id={`${fieldId}-${value}-hint`}>{governance[value].description}</span>
@@ -321,26 +323,34 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
               </fieldset>
             )}
 
-            <details className="td-media rules-creation" ref={rulesDetailsRef}>
+            <details className="td-media rules-creation">
               <summary>Decretos e constituição <span className="td-optional">Opcional</span></summary>
               <div className="rules-creation__body">
-                {decreeDrafts.map((decree, index) => (
-                  <div className="rules-creation__draft" key={decree.id}>
-                    <label className="td-field">
-                      <span>Título do decreto {index + 1}</span>
-                      <input id={`${fieldId}-decree-${decree.id}`} maxLength={decreeTitleLimit} value={decree.title}
-                        onChange={(event) => changeDecree(decree.id, 'title', event.target.value)} />
-                    </label>
-                    <button type="button" className="td-dialog__icon-button" aria-label={`Remover decreto ${index + 1}`}
-                      onClick={() => removeDecree(decree.id, index)}>
-                      <X size={18} aria-hidden="true" />
-                    </button>
-                    <div className="rules-creation__text">
-                      <RuleTextEditor label={`Texto do decreto ${index + 1}`} id={`${fieldId}-decree-text-${decree.id}`} rows={3}
-                        maxLength={decreeTextLimit} value={decree.text} onChange={(text) => changeDecree(decree.id, 'text', text)} />
+                {decreeDrafts.map((decree, index) => {
+                  const titleKey = `decree-${decree.id}`;
+                  const titleId = `${fieldId}-${titleKey}`;
+                  const titleField = validation.field(titleKey);
+                  return (
+                    <div className="rules-creation__draft" key={decree.id}>
+                      <div className="td-field">
+                        <FieldLabel htmlFor={titleId} required>Título do decreto {index + 1}</FieldLabel>
+                        <input id={titleId} required maxLength={decreeTitleLimit} value={decree.title} onBlur={titleField.onBlur}
+                          aria-invalid={titleField.error ? true : undefined} aria-describedby={titleField.error ? `${titleId}-error` : undefined}
+                          onChange={(event) => changeDecree(decree.id, 'title', event.target.value)} />
+                        <FieldError id={`${titleId}-error`} error={titleField.error} />
+                      </div>
+                      <button type="button" className="td-dialog__icon-button" aria-label={`Remover decreto ${index + 1}`}
+                        onClick={() => removeDecree(decree.id, index)}>
+                        <X size={18} aria-hidden="true" />
+                      </button>
+                      <div className="rules-creation__text">
+                        <RuleTextEditor label={`Texto do decreto ${index + 1}`} id={`${fieldId}-decree-text-${decree.id}`} rows={3}
+                          required {...validation.field(`decree-text-${decree.id}`)}
+                          maxLength={decreeTextLimit} value={decree.text} onChange={(text) => changeDecree(decree.id, 'text', text)} />
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
                 <button type="button" id={`${fieldId}-decree-add`} className="td-action td-action--secondary td-offices__add"
                   onClick={addDecree}>
                   <Plus size={17} aria-hidden="true" /> Adicionar decreto

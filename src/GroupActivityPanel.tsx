@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Bell, CalendarDays, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, UsersRound } from 'lucide-react';
+import { FieldError, FieldLabel } from './AccountFields';
 import {
-  cancelEvent, deleteEventPost, editEventPost, getEventAgendaPeriod, getEventAttendees, getEventPosts, getEventResponseCounts,
+  cancelEvent, deleteEventPost, editEventPost, getEventAgendaPeriod, getEventAttendees, getEventInputErrors, getEventPosts, getEventResponseCounts,
   getGroupEventHistory, getGroupEventHref, getLisbonDate,
   getModerationPosts, getNotifications, hasGossiped, publishEventPost, publishGossip, respondToEvent, saveEvent,
 } from './activity';
 import type { EventPost, EventResponse, GroupEvent, GroupNotification } from './activity';
 import { canManageGroup, isGroupMember } from './domain';
 import type { Group, GroupFeatureProps, Person } from './domain';
+import { useFormValidation } from './formValidation';
 import { getShareUrl } from './share';
 import './activity.css';
 
@@ -228,6 +230,35 @@ function EventShare({ href, focused }: { href: string; focused: boolean }) {
   );
 }
 
+function EventEditorField({ label, value, onChange, onBlur, error, required, type = 'text', maxLength, rows }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  error?: string;
+  required?: boolean;
+  type?: 'text' | 'date' | 'time';
+  maxLength?: number;
+  rows?: number;
+}) {
+  const fieldId = useId();
+  const errorId = `${fieldId}-error`;
+  const control = {
+    id: fieldId, value, required, maxLength, onBlur,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? errorId : undefined,
+  };
+  return (
+    <div className="activity-event-form__field">
+      <FieldLabel htmlFor={fieldId} required={required}>{label}</FieldLabel>
+      {rows
+        ? <textarea {...control} rows={rows} onChange={(event) => onChange(event.target.value)} />
+        : <input {...control} type={type} onChange={(event) => onChange(event.target.value)} />}
+      <FieldError id={errorId} error={error} />
+    </div>
+  );
+}
+
 function AgendaPanel({ group, actor, onUpdate, eventId }: GroupFeatureProps & { eventId?: string }) {
   const events = getGroupEventHistory(group);
   const canEdit = canManageGroup(group, actor.id);
@@ -235,11 +266,13 @@ function AgendaPanel({ group, actor, onUpdate, eventId }: GroupFeatureProps & { 
   const [editor, setEditor] = useState<{ id?: string; draft: EventDraft }>();
   const [confirmId, setConfirmId] = useState<string>();
   const [error, setError] = useState('');
+  const validation = useFormValidation(editor ? getEventInputErrors(editor.draft) : {});
   const today = getLisbonDate();
   const visibleEvents = events.filter((event) => eventId === undefined ? getEventAgendaPeriod(event, today) === period : event.id === eventId);
   if (eventId === undefined && period === 'past') visibleEvents.reverse();
 
   function startEditing(event?: GroupEvent) {
+    validation.reset();
     setConfirmId(undefined);
     setError('');
     setEditor(event
@@ -248,12 +281,15 @@ function AgendaPanel({ group, actor, onUpdate, eventId }: GroupFeatureProps & { 
   }
 
   function changeField(field: keyof EventDraft, value: string) {
+    setError('');
     setEditor((current) => current && { ...current, draft: { ...current.draft, [field]: value } });
   }
 
   function submitEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editor) return;
+    setError('');
+    if (!validation.check()) return;
     const result = onUpdate((current) => saveEvent(current, actor.id, editor.draft, editor.id), editor.id ? 'Evento atualizado.' : 'Evento criado.');
     setError(result ?? '');
     if (!result) {
@@ -302,15 +338,20 @@ function AgendaPanel({ group, actor, onUpdate, eventId }: GroupFeatureProps & { 
       )}
 
       {canEdit && editor && (
-        <form className="activity-card activity-event-form" onSubmit={submitEvent}>
+        <form className="activity-card activity-event-form" ref={validation.formRef} onSubmit={submitEvent} noValidate>
           <h3>{editor.id ? 'Editar evento' : 'Novo evento'}</h3>
-          <label>Título do evento<input value={editor.draft.title} maxLength={100} onChange={(event) => changeField('title', event.target.value)} required /></label>
+          <EventEditorField label="Título do evento" {...validation.field('title')} value={editor.draft.title}
+            maxLength={100} onChange={(value) => changeField('title', value)} required />
           <div className="activity-event-form__columns">
-            <label>Data<input type="date" value={editor.draft.date} onChange={(event) => changeField('date', event.target.value)} required /></label>
-            <label>Hora<input type="time" value={editor.draft.time} onChange={(event) => changeField('time', event.target.value)} /></label>
+            <EventEditorField label="Data" type="date" {...validation.field('date')} value={editor.draft.date}
+              onChange={(value) => changeField('date', value)} required />
+            <EventEditorField label="Hora" type="time" {...validation.field('time')} value={editor.draft.time}
+              onChange={(value) => changeField('time', value)} />
           </div>
-          <label>Local<input value={editor.draft.location} maxLength={120} onChange={(event) => changeField('location', event.target.value)} /></label>
-          <label>Descrição do evento<textarea value={editor.draft.description} maxLength={500} rows={3} onChange={(event) => changeField('description', event.target.value)} /></label>
+          <EventEditorField label="Local" {...validation.field('location')} value={editor.draft.location}
+            maxLength={120} onChange={(value) => changeField('location', value)} />
+          <EventEditorField label="Descrição do evento" {...validation.field('description')} value={editor.draft.description}
+            maxLength={500} rows={3} onChange={(value) => changeField('description', value)} />
           <div className="activity-actions">
             <button type="submit" className="button button--primary">{editor.id ? 'Guardar alterações' : 'Publicar evento'}</button>
             <button type="button" className="button button--quiet" onClick={() => { setEditor(undefined); setError(''); }}>Fechar</button>

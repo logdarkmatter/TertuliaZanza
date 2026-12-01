@@ -73,10 +73,10 @@
 .activity-danger { background: #f6e1de; color: #773526; }
 .activity-danger:hover { background: #edd2cb; }
 
-.activity-event-form, .activity-event-form label { display: grid; min-width: 0; gap: .5rem; }
+.activity-event-form, .activity-event-form label, .activity-event-form__field { display: grid; min-width: 0; gap: .5rem; }
 .activity-event-form { gap: .7rem; }
 .activity-event-form label { color: var(--ink); font-size: .88rem; font-weight: 700; }
-.activity-event-form__columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.activity-event-form__columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .65rem; }
 .activity-event-form input, .activity-event-form textarea {
   display: block;
   width: 100%;
@@ -229,6 +229,7 @@
 :root[data-theme='dark'] .activity-rsvp__count { background: var(--accent-soft); color: var(--accent); }
 :root[data-theme='dark'] .activity-rsvp__choice[aria-pressed='true'] .activity-rsvp__count { background: #31503c; color: #e8f7e6; }
 :root[data-theme='dark'] .activity-event-form :is(input, textarea) { border-color: var(--control-line); background: var(--control-bg); }
+.activity-event-form .activity-event-form__field :is(input, textarea)[aria-invalid='true'] { border-color: var(--danger); }
 :root[data-theme='dark'] .activity-error { color: var(--danger); }
 :root[data-theme='dark'] .activity-notices__panel { box-shadow: 0 .75rem 1.75rem rgb(0 0 0 / 35%); }
 :root[data-theme='dark'] .activity-notices__panel a:hover { background: var(--hover-bg); }

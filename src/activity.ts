@@ -240,16 +240,25 @@ function updateCalendar(group: Group, events: GroupEvent[], event: GroupEvent, k
   };
 }
 
+export function getEventInputErrors(input: EventInput) {
+  const title = input.title.trim();
+  return {
+    title: !title ? 'Escreve o título do evento.' : title.length > 100 ? 'Encurta o título para 100 caracteres.' : undefined,
+    date: !input.date ? 'Indica a data do evento.' : !isDate(input.date) ? 'Escolhe uma data válida.' : undefined,
+    time: input.time && !timePattern.test(input.time) ? 'Escolhe uma hora válida.' : undefined,
+    location: input.location.trim().length > 120 ? 'Encurta o local para 120 caracteres.' : undefined,
+    description: input.description.trim().length > 500 ? 'Encurta a descrição para 500 caracteres.' : undefined,
+  };
+}
+
 export function saveEvent(group: Group, actorId: string, input: EventInput, eventId?: string): Group {
   if (!canManageGroup(group, actorId)) throw new Error('Só quem gere o grupo pode alterar a agenda.');
 
+  const error = Object.values(getEventInputErrors(input)).find(Boolean);
+  if (error) throw new Error(error);
   const title = input.title.trim();
   const location = input.location.trim();
   const description = input.description.trim();
-  if (!title || title.length > 100) throw new Error('Escreve um título com até 100 caracteres.');
-  if (!isDate(input.date)) throw new Error('Escolhe uma data válida.');
-  if (input.time && !timePattern.test(input.time)) throw new Error('Escolhe uma hora válida.');
-  if (location.length > 120 || description.length > 500) throw new Error('Encurta o local ou a descrição.');
 
   const events = getGroupEventHistory(group);
   const previous = eventId ? events.find((event) => event.id === eventId) : undefined;

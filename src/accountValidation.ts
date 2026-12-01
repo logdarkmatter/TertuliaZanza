@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
 import { getAgeFromBirthDate, getEmailError } from './accounts';
 import type { AccountProfileInput } from './accounts';
 import { getNationalityCode } from './nationalities';
 import { validatePasswordStrength } from './passwords';
 
 export { getEmailError };
+export { useFormValidation as useAccountValidation } from './formValidation';
 
 export function getProfileInputErrors(input: AccountProfileInput) {
   const birthDate = input.birthDate.trim();
@@ -25,34 +25,4 @@ export function getNewPasswordError(password: string) {
 export function getPasswordConfirmationError(password: string, confirmation: string) {
   if (!confirmation) return 'Confirma a palavra-passe.';
   if (password && password !== confirmation) return 'As palavras-passe não coincidem.';
-}
-
-export function useAccountValidation<Name extends string>(errors: Partial<Record<Name, string>>) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const [visited, setVisited] = useState<Partial<Record<Name, true>>>({});
-  const [attempts, setAttempts] = useState(0);
-
-  useEffect(() => {
-    if (attempts > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [attempts]);
-
-  function field(name: Name) {
-    return {
-      error: attempts > 0 || visited[name] ? errors[name] : undefined,
-      onBlur: () => setVisited((current) => current[name] ? current : { ...current, [name]: true }),
-    };
-  }
-
-  function check() {
-    if (!Object.values(errors).some(Boolean)) return true;
-    setAttempts((current) => current + 1);
-    return false;
-  }
-
-  function reset() {
-    setVisited({});
-    setAttempts(0);
-  }
-
-  return { formRef, field, check, reset };
 }

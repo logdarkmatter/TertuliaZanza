@@ -93,6 +93,7 @@ body:has(.td-dialog[open]) { overflow: hidden; }
 .td-field { display: grid; min-width: 0; gap: .38rem; }
 .td-field > span:first-child,
 .td-field > label,
+.td-field > .account-form__label,
 .td-choices legend { font-size: .94rem; font-weight: 700; }
 
 .td-field > input,

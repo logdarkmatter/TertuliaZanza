@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Bold, Heading, Italic, List, ListOrdered } from 'lucide-react';
+import { FieldError, FieldLabel } from './AccountFields';
 
 type Format = 'bold' | 'italic' | 'heading' | 'bullets' | 'numbers';
 type TextSelection = { value: string; start: number; end: number };
@@ -155,9 +156,11 @@ type RuleTextEditorProps = {
   id?: string;
   required?: boolean;
   autoFocus?: boolean;
+  error?: string;
+  onBlur?: () => void;
 };
 
-export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, required, autoFocus }: RuleTextEditorProps) {
+export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, required, autoFocus, error, onBlur }: RuleTextEditorProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -193,7 +196,7 @@ export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, re
 
   return (
     <div className="rules-text-editor">
-      <label htmlFor={fieldId}>{label}</label>
+      <FieldLabel htmlFor={fieldId} required={required}>{label}</FieldLabel>
       <div className="rules-text-editor__tools" role="group" aria-label="Opções de formatação">
         {tools.map(({ format, label: toolLabel, icon: Icon }) => (
           <button key={format} type="button" title={toolLabel} aria-label={toolLabel} onClick={() => apply(format)}>
@@ -202,7 +205,10 @@ export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, re
         ))}
       </div>
       <textarea ref={textarea} id={fieldId} required={required} autoFocus={autoFocus} rows={rows}
-        maxLength={maxLength} value={value} onChange={(event) => { setMessage(''); onChange(event.target.value); }} />
+        maxLength={maxLength} value={value} onBlur={onBlur} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${fieldId}-error` : undefined}
+        onChange={(event) => { setMessage(''); onChange(event.target.value); }} />
+      <FieldError id={`${fieldId}-error`} error={error} />
       {message && <p className="rules-editor__error" role="status">{message}</p>}
       <details className="rules-text-editor__preview">
         <summary>Pré-visualizar formatação</summary>

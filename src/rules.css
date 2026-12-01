@@ -97,7 +97,7 @@
   font-weight: 400;
 }
 .rules-text-editor { display: grid; gap: .4rem; min-width: 0; }
-.rules-text-editor > label { font-size: .92rem; font-weight: 700; }
+.rules-text-editor > .account-form__label { font-size: .92rem; font-weight: 700; }
 .rules-text-editor textarea { resize: vertical; line-height: 1.5; }
 .rules-text-editor__tools { display: flex; flex-wrap: wrap; gap: .25rem; }
 .rules-text-editor__tools button {
@@ -150,4 +150,5 @@
   background: var(--control-bg);
 }
 
+.rules-creation .rules-text-editor textarea[aria-invalid='true'] { border-color: var(--danger); }
 :root[data-theme='dark'] .rules-editor__error { color: var(--danger); }
