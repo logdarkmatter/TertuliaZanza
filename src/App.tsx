@@ -88,7 +88,7 @@ const groupSections = [
   { id: 'gossip', label: 'Gossip', icon: MessagesSquare },
   { id: 'zanza-award', label: 'Zanza de Ouro', icon: Trophy },
 ] as const;
-type GroupSection = (typeof groupSections)[number]['id'] | 'executive-history' | 'executive-council';
+type GroupSection = (typeof groupSections)[number]['id'] | 'executive-history' | 'executive-council' | 'members-expulsions';
 const communicationsLabels: Record<Group['model'], string> = {
   presidential: 'Comunicações do Estado',
   monarchy: 'Comunicados da Coroa',
@@ -111,14 +111,15 @@ function readRoute(): Route {
     return { page: path === '/login' ? 'login' : 'register', next: getAccessDestination(new URLSearchParams(query).get('next')) };
   }
   if (path === '/join') return { page: 'join', code: new URLSearchParams(query).get('code') ?? '' };
-  const groupPath = /^\/(?:groups|tertulia)\/([^/]+)(?:\/(executive\/(?:history|council)|agenda\/[^/]+|[^/]+))?$/.exec(path);
+  const groupPath = /^\/(?:groups|tertulia)\/([^/]+)(?:\/(executive\/(?:history|council)|members\/expulsions|agenda\/[^/]+|[^/]+))?$/.exec(path);
   if (groupPath) {
     const area = groupPath[2];
     const eventId = area?.startsWith('agenda/') ? area.slice('agenda/'.length) : undefined;
     const section = eventId ? 'agenda'
       : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
-      : area === 'executive/council' ? 'executive-council' : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    const noticeId = ['overview', 'agenda', 'admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions', 'elections', 'executive-council'].includes(section)
+      : area === 'executive/council' ? 'executive-council' : area === 'members/expulsions' ? 'members-expulsions'
+        : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
+    const noticeId = ['overview', 'agenda', 'admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'members-expulsions', 'motions', 'elections', 'executive-council'].includes(section)
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
@@ -127,7 +128,8 @@ function readRoute(): Route {
 
 function groupLink(group: Pick<Group, 'id'>, section: GroupSection = 'overview') {
   const path = section === 'executive-history' ? '/executive/history'
-    : section === 'executive-council' ? '/executive/council' : section === 'overview' ? '' : `/${section}`;
+    : section === 'executive-council' ? '/executive/council' : section === 'members-expulsions' ? '/members/expulsions'
+      : section === 'overview' ? '' : `/${section}`;
   return `#/groups/${group.id}${path}`;
 }
 
@@ -415,6 +417,7 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
     <nav className="group-tabs" aria-label="Áreas do grupo">
       {groupSections.filter(({ id }) => id !== 'motions' || group.model === 'presidential').map(({ id, label, icon: Icon }) => (
         <a key={id} href={groupLink(group, id)} aria-current={section === id ||
+          (id === 'members' && section === 'members-expulsions') ||
           (id === 'executive' && (section === 'executive-history' || section === 'executive-council')) ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" />{id === 'communications' ? communicationsLabels[group.model] : label}
           {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido pendente' : 'pedidos pendentes'}`}>{pending}</span>}
@@ -439,7 +442,10 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
 }) {
   switch (section) {
     case 'members':
-      return <GroupMembersPanel group={props.group} actor={props.actor} client={client} refreshGroups={refreshGroups} noticeId={noticeId} />;
+    case 'members-expulsions':
+      return <GroupMembersPanel group={props.group} actor={props.actor} client={client} refreshGroups={refreshGroups} noticeId={noticeId}
+        section={section === 'members' ? 'directory' : 'expulsions'} membersHref={groupLink(props.group, 'members')}
+        expulsionsHref={groupLink(props.group, 'members-expulsions')} />;
     case 'admissions':
       return <GroupAdmissionsPanel {...props} {...admission} invitation={invitation} noticeId={noticeId} />;
     case 'decrees':

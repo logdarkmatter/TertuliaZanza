@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, LockKeyhole, UserMinus, Users } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { CheckCircle2, History, LockKeyhole, UserMinus, Users, Vote } from 'lucide-react';
 import { getGroupLeaderId } from './domain';
 import type { Group, Model, Person } from './domain';
 import { GroupConfirmationDialog } from './GroupDialogs';
+import { GroupMemberDirectory } from './GroupMemberDirectory';
 import { PersonAvatar } from './ProfileAvatar';
 import type { AccountClient } from './supabase';
 import './governance.css';
+import './members.css';
 
 type Expulsion = {
   id: string;
@@ -33,13 +35,16 @@ const rules: Record<Model, string> = {
   assembly: 'A expulsão precisa de mais de metade dos votos expressos pelos membros elegíveis.',
 };
 
-function ExpulsionBallot({ entry, busy, onVote }: { entry: Expulsion; busy: boolean; onVote: (approved: boolean) => void }) {
+function ExpulsionBallot({ entry, person, busy, onVote }: { entry: Expulsion; person?: Person; busy: boolean; onVote: (approved: boolean) => void }) {
   const [choice, setChoice] = useState<boolean>();
   return (
     <article className="gv-card gv-card--ballot gv-notice-target" id={`expulsion-${entry.id}`} tabIndex={-1}>
-      <div className="gv-card__heading">
-        <h3>{entry.memberName}</h3>
-        {entry.closesAt && <p>Até <time dateTime={entry.closesAt}>{dateFormat.format(new Date(entry.closesAt))}</time> (Lisboa)</p>}
+      <div className="expulsion-person">
+        {person && <PersonAvatar person={person} className="avatar member-card__avatar" />}
+        <div className="gv-card__heading">
+          <h4>{entry.memberName}</h4>
+          {entry.closesAt && <p>Até <time dateTime={entry.closesAt}>{dateFormat.format(new Date(entry.closesAt))}</time> (Lisboa)</p>}
+        </div>
       </div>
       {entry.hasVoted ? <p className="gv-message" role="status"><CheckCircle2 size={18} aria-hidden="true" /> Voto registado</p> :
         entry.canVote ? <form className="gv-form" onSubmit={(event) => {
@@ -63,22 +68,31 @@ function ExpulsionBallot({ entry, busy, onVote }: { entry: Expulsion; busy: bool
   );
 }
 
-export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeId }: {
+type MemberPanelProps = {
   group: Group; actor: Person; client?: AccountClient; refreshGroups: () => Promise<void>; noticeId?: string;
-}) {
+};
+
+function GroupExpulsionsPanel({ group, actor, client, refreshGroups, noticeId }: MemberPanelProps) {
   const [state, setState] = useState<GroupExpulsionsState>();
   const [loadError, setLoadError] = useState(false);
   const [writeError, setWriteError] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [lastDecision, setLastDecision] = useState<{ memberId: string; fromNotice?: string }>();
+  const [success, setSuccess] = useState('');
   const active = useRef<AbortController | null>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const memberSelect = useRef<HTMLSelectElement>(null);
+  const memberFieldId = useId();
   const groupId = group.id;
   const memberCount = group.members.length;
   const open = state?.requests.filter(({ status }) => status === 'open') ?? [];
   const closed = state?.requests.filter(({ status }) => status !== 'open') ?? [];
-  const linkedStatus = state?.requests.find(({ id }) => id === noticeId)?.status;
-  const linkedMember = group.members.some(({ id }) => id === noticeId);
+  const linked = lastDecision && lastDecision.fromNotice === noticeId
+    ? state?.requests.find(({ memberId }) => memberId === lastDecision.memberId)
+    : state?.requests.find(({ id }) => id === noticeId);
   const deadline = Math.min(...open.map(({ closesAt }) => closesAt ? Date.parse(closesAt) : Infinity));
   const leaderId = getGroupLeaderId(group);
   const candidates = group.members.filter(({ id }) => id !== actor.id && id !== leaderId &&
@@ -134,20 +148,27 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeI
   }, [deadline, refresh]);
 
   useEffect(() => {
-    if (!noticeId || (!linkedStatus && !linkedMember)) return;
-    if (linkedMember) {
-      window.location.replace(`#/groups/${groupId}?${new URLSearchParams({ notice: noticeId })}`);
-      return;
-    }
-    const linked = document.getElementById(`expulsion-${noticeId}`);
-    linked?.focus({ preventScroll: true });
-    linked?.scrollIntoView({ block: 'nearest' });
-  }, [groupId, noticeId, linkedStatus, linkedMember]);
+    if (!linked?.id) return;
+    const target = document.getElementById(`expulsion-${linked.id}`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [linked?.id, linked?.status]);
+
+  useEffect(() => {
+    if (formOpen && !confirming) memberSelect.current?.focus();
+  }, [formOpen, confirming]);
+
+  function cancelStart() {
+    setFormOpen(false);
+    setSelectedId('');
+    window.requestAnimationFrame(() => startButton.current?.focus());
+  }
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return 'Já há uma alteração a ser guardada.';
     setBusy(true);
     setWriteError('');
+    setSuccess('');
     const fallback = 'Não foi possível guardar a alteração. Tenta novamente.';
     try {
       const { error } = await action;
@@ -164,8 +185,11 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeI
     if (!client || !selected) return 'Este membro já não está disponível.';
     const failure = await write(client.rpc('tz_start_group_expulsion', { p_group_id: groupId, p_member_id: selected.id }));
     if (!failure) {
+      setLastDecision({ memberId: selected.id, fromNotice: noticeId });
       setSelectedId('');
       setConfirming(false);
+      setFormOpen(false);
+      setSuccess(direct ? 'Expulsão confirmada.' : 'Votação de expulsão aberta.');
     }
     return failure;
   }
@@ -179,42 +203,37 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeI
   }
 
   const direct = state?.mode === 'direct';
+  const canStart = Boolean(state?.mode && candidates.length > 0);
   return (
-    <section className="gv-panel" aria-labelledby="group-members-heading">
-      <header className="gv-heading"><Users size={24} aria-hidden="true" />
-        <h2 id="group-members-heading">Membros</h2>
-      </header>
-      {group.roles.length > 0 && <section className="gv-card gv-card__heading" aria-label="Cargos atuais">
-        <h3>Cargos atuais</h3>
-        <dl className="gv-stat-list">
-          {group.roles.map((role, index) => {
-            const holder = group.members.find(({ id }) => id === role.personId);
-            return <div key={role.id ?? index}><dt>{role.title}</dt><dd className="gv-office-holder">
-              {holder ? <><PersonAvatar person={holder} /><span>{holder.name}</span></> : 'Por preencher'}
-            </dd></div>;
-          })}
-        </dl>
-      </section>}
-      <section className="gv-list" aria-labelledby="group-expulsions-heading">
-        <div className="gv-card__heading"><h3 id="group-expulsions-heading">Expulsões</h3><p className="gv-muted">{rules[group.model]}</p></div>
+      <section className="expulsions-panel" aria-labelledby="group-expulsions-heading">
+        <header className="members-directory__toolbar">
+          <div className="gv-card__heading"><h3 id="group-expulsions-heading">Expulsões</h3><p className="gv-muted">{rules[group.model]}</p></div>
+          {canStart && !formOpen && <button ref={startButton} type="button" className={`button ${direct ? 'activity-danger' : 'button--primary'}`}
+            onClick={() => { setFormOpen(true); setSuccess(''); }}>
+            <UserMinus size={17} aria-hidden="true" /> {direct ? 'Expulsar membro' : 'Iniciar expulsão'}
+          </button>}
+        </header>
         {!client && <p className="gv-card gv-muted">A gestão de expulsões está disponível nos grupos partilhados com sessão iniciada.</p>}
         {client && !state && !loadError && <p role="status">A carregar as opções de gestão…</p>}
         {loadError && <div className="gv-card"><p role="alert">Não foi possível carregar as expulsões.</p>
           <button type="button" className="button button--quiet" onClick={() => void refresh()}>Tentar novamente</button></div>}
-        {state?.mode && candidates.length > 0 && <form className="gv-card gv-form" onSubmit={(event) => {
+        {canStart && formOpen && <form className="gv-card gv-form" onSubmit={(event) => {
           event.preventDefault();
           if (selected) setConfirming(true);
         }}>
           <h3>{direct ? 'Expulsar membro' : 'Propor expulsão'}</h3>
-          <label className="gv-field gv-deadline-field"><span>Membro</span>
-            <select value={selected?.id ?? ''} disabled={busy} required onChange={(event) => setSelectedId(event.target.value)}>
+          <div className="gv-field gv-deadline-field"><label htmlFor={memberFieldId}>Membro</label>
+            <select id={memberFieldId} ref={memberSelect} value={selected?.id ?? ''} disabled={busy} required onChange={(event) => setSelectedId(event.target.value)}>
               <option value="">Escolher membro</option>
               {candidates.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
             </select>
-          </label>
-          <button type="submit" className="button button--primary gv-action" disabled={!selected || busy}>
-            <UserMinus size={17} aria-hidden="true" /> {direct ? 'Expulsar membro' : 'Abrir votação de expulsão'}
-          </button>
+          </div>
+          <div className="gv-actions">
+            <button type="submit" className={`button ${direct ? 'activity-danger' : 'button--primary'}`} disabled={!selected || busy}>
+              {direct ? 'Rever expulsão' : 'Abrir votação de expulsão'}
+            </button>
+            <button type="button" className="button button--quiet" disabled={busy} onClick={cancelStart}>Cancelar</button>
+          </div>
         </form>}
         {confirming && selected && <GroupConfirmationDialog
           title={direct ? 'Expulsar membro' : 'Propor expulsão'}
@@ -224,22 +243,48 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeI
           failureMessage="Não foi possível guardar a decisão. Tenta novamente." icon={<UserMinus size={22} />}
           onClose={() => setConfirming(false)} onConfirm={start} />}
         {writeError && <p className="gv-error" role="alert">{writeError}</p>}
-        {open.length > 0 && <section className="gv-list" aria-label="Votações de expulsão">
-          <h3>Votações de expulsão</h3>
-          {open.map((entry) => <ExpulsionBallot key={entry.id} entry={entry} busy={busy} onVote={(approved) => void vote(entry.id, approved)} />)}
-        </section>}
-        {closed.length > 0 && <section className="gv-list" aria-label="Histórico de expulsões">
-          <h3>Histórico de expulsões</h3>
-          <dl className="gv-card gv-stat-list">
-            {closed.map((entry) => <div key={entry.id} id={`expulsion-${entry.id}`} tabIndex={-1} className="gv-notice-target"><dt>{entry.memberName}</dt>
-              <dd>{entry.status === 'expelled' ? 'Expulsão aprovada' : entry.status === 'cancelled' ? 'Votação cancelada' : 'Expulsão rejeitada'}
-                {entry.yes !== undefined && <span> · {entry.yes} Sim · {entry.no ?? 0} Não{entry.model === 'presidential' ? ' no Conselho' : ''}</span>}
-                {entry.decidedAt && <> · <time dateTime={entry.decidedAt}>{dateFormat.format(new Date(entry.decidedAt))}</time></>}
-              </dd>
-            </div>)}
-          </dl>
-        </section>}
+        {success && <p className="gv-message" role="status"><CheckCircle2 size={17} aria-hidden="true" />{success}</p>}
+        {state && <>
+          <section className="gv-list" aria-labelledby="expulsions-open-heading">
+            <h4 className="members-section-heading" id="expulsions-open-heading"><Vote size={18} aria-hidden="true" /> Votações em curso</h4>
+            {open.length === 0 && <p className="gv-card gv-muted">Sem votações de expulsão em curso.</p>}
+            {open.map((entry) => <ExpulsionBallot key={entry.id} entry={entry} person={group.members.find(({ id }) => id === entry.memberId)}
+              busy={busy} onVote={(approved) => void vote(entry.id, approved)} />)}
+          </section>
+          <section className="gv-list" aria-labelledby="expulsions-history-heading">
+            <h4 className="members-section-heading" id="expulsions-history-heading"><History size={18} aria-hidden="true" /> Histórico de expulsões</h4>
+            {closed.length === 0 ? <p className="gv-card gv-muted">Ainda não há decisões de expulsão.</p> :
+              <ul className="expulsions-history">
+                {closed.map((entry) => <li key={entry.id} id={`expulsion-${entry.id}`} tabIndex={-1} className="gv-card gv-notice-target">
+                  <div><strong>{entry.memberName}</strong>
+                    {entry.decidedAt && <time dateTime={entry.decidedAt}>{dateFormat.format(new Date(entry.decidedAt))}</time>}
+                  </div>
+                  <div className="expulsion-result">
+                    <span className="expulsion-result__status" data-status={entry.status}>
+                      {entry.status === 'expelled' ? 'Expulsão aprovada' : entry.status === 'cancelled' ? 'Votação cancelada' : 'Expulsão rejeitada'}
+                    </span>
+                    {entry.model === 'monarchy' ? <small>Decisão direta do rei</small> : entry.yes !== undefined &&
+                      <small>{entry.yes} Sim · {entry.no ?? 0} Não{entry.model === 'presidential' ? ' no Conselho' : ''}</small>}
+                  </div>
+                </li>)}
+              </ul>}
+          </section>
+        </>}
       </section>
-    </section>
   );
+}
+
+export function GroupMembersPanel({ section, membersHref, expulsionsHref, ...props }: MemberPanelProps & {
+  section: 'directory' | 'expulsions'; membersHref: string; expulsionsHref: string;
+}) {
+  const linkedMember = props.group.members.some(({ id }) => id === props.noticeId);
+  const showExpulsions = section === 'expulsions' || Boolean(props.noticeId && !linkedMember);
+  return <section className="members-panel" aria-labelledby="group-members-heading">
+    <header className="gv-heading"><Users size={24} aria-hidden="true" /><h2 id="group-members-heading">Membros</h2></header>
+    <nav className="members-panel__tabs" aria-label="Secções de membros">
+      <a href={membersHref} aria-current={showExpulsions ? undefined : 'page'}><Users size={16} aria-hidden="true" /> Diretório</a>
+      <a href={expulsionsHref} aria-current={showExpulsions ? 'page' : undefined}><UserMinus size={16} aria-hidden="true" /> Expulsões</a>
+    </nav>
+    {showExpulsions ? <GroupExpulsionsPanel {...props} /> : <GroupMemberDirectory {...props} />}
+  </section>;
 }

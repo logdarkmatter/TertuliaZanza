@@ -12,6 +12,7 @@ import type { OfficialNotification } from './officialNotifications';
 import type { ZanzaAwardState } from './ZanzaAwardPanel';
 import type { ZanzaCouncilState } from './ZanzaCouncilPanel';
 import type { GroupExpulsionsState } from './GroupMembersPanel';
+import type { GroupMemberJourneys } from './GroupMemberDirectory';
 import type { GroupMotionsState, MotionKind } from './GroupMotionsPanel';
 import type { ConstitutionState } from './GroupConstitutionPanel';
 import type { AgendaPollsState } from './AgendaPollsPanel';
@@ -55,6 +56,7 @@ type Database = {
       tz_delete_presidential_draft: { Args: { p_draft_id: string; p_token: string }; Returns: undefined };
       tz_leave_group: { Args: GroupIdentifier; Returns: undefined };
       tz_group_expulsions: { Args: GroupIdentifier; Returns: GroupExpulsionsState | null };
+      tz_group_member_journeys: { Args: GroupIdentifier; Returns: GroupMemberJourneys };
       tz_start_group_expulsion: { Args: GroupIdentifier & { p_member_id: string }; Returns: undefined };
       tz_vote_group_expulsion: { Args: GroupIdentifier & { p_expulsion_id: string; p_approved: boolean }; Returns: undefined };
       tz_group_motions: { Args: GroupIdentifier; Returns: GroupMotionsState };
