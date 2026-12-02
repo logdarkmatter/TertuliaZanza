@@ -5,7 +5,8 @@ import type { AccountPasswordInput, AccountProfile, AccountProfileInput, Account
 import { incorrectCurrentPasswordMessage, validatePasswordStrength } from './passwords';
 import type { Group, GroupInput, Person, Role } from './domain';
 import type { EventInput, EventResponse, SharedCalendar } from './activity';
-import type { ExecutiveSnapshot } from './governance';
+import type { ElectionDraft, ExecutiveSnapshot } from './governance';
+import type { SharedElectionState } from './sharedElections';
 import type { OfficialContent } from './officialContent';
 import type { OfficialNotification } from './officialNotifications';
 import { isSupabasePublicKey } from './supabaseKey';
@@ -47,6 +48,11 @@ type Database = {
       tz_leave_group: { Args: GroupIdentifier; Returns: undefined };
       tz_handover_group: { Args: GroupIdentifier & { p_successor_id: string; p_expected_revision: number }; Returns: undefined };
       tz_group_handover_history: { Args: GroupIdentifier; Returns: { startedAt: string; history: ExecutiveSnapshot[] } };
+      tz_group_elections: { Args: GroupIdentifier; Returns: SharedElectionState };
+      tz_propose_election: { Args: GroupIdentifier & { p_draft: ElectionDraft }; Returns: undefined };
+      tz_support_election: { Args: GroupIdentifier & { p_election_id: string }; Returns: undefined };
+      tz_withdraw_election: { Args: GroupIdentifier & { p_election_id: string }; Returns: undefined };
+      tz_vote_in_election: { Args: GroupIdentifier & { p_election_id: string; p_option_id: string }; Returns: undefined };
       tz_shared_calendars: { Args: Record<never, never>; Returns: Record<string, SharedCalendar> };
       tz_save_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_input: EventInput; p_create: boolean }; Returns: undefined };
       tz_respond_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_response: EventResponse }; Returns: undefined };

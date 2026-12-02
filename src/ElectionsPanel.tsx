@@ -8,6 +8,7 @@ import {
   getGovernanceState, proposeElection, supportElectionProposal, voteInElection, withdrawElectionProposal,
 } from './governance';
 import type { Election, ElectionProposal } from './governance';
+import type { ElectionActions, SharedElections } from './sharedElections';
 import './governance.css';
 import './elections.css';
 
@@ -34,7 +35,7 @@ function getMemberName(group: Group, personId: string | undefined) {
   return group.members.find((member) => member.id === personId)?.name ?? 'Antigo membro';
 }
 
-function ElectionProposalForm({ group, actor, onUpdate }: GroupFeatureProps) {
+function ElectionProposalForm({ group, propose }: { group: Group; propose: ElectionActions['propose'] }) {
   const modelOptions = (Object.keys(governance) as Model[]).filter((entry) => entry !== group.model);
   const [purpose, setPurpose] = useState<Election['purpose']>(group.model === 'assembly' ? 'model' : 'leadership');
   const [model, setModel] = useState(modelOptions[0]);
@@ -42,19 +43,23 @@ function ElectionProposalForm({ group, actor, onUpdate }: GroupFeatureProps) {
   const [candidateIds, setCandidateIds] = useState<string[]>([]);
   const [duration, setDuration] = useState(String(defaultElectionDurationInMinutes));
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const candidateListId = useId();
   const eligibleCandidateIds = new Set(group.members.map((member) => member.id));
   const selectedCandidateIds = candidateIds.filter((id) => eligibleCandidateIds.has(id));
   const allCandidatesSelected = eligibleCandidateIds.size > 0 && selectedCandidateIds.length === eligibleCandidateIds.size;
   const someCandidatesSelected = selectedCandidateIds.length > 0 && !allCandidatesSelected;
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     const durationMinutes = Number(duration);
     const draft = purpose === 'leadership'
       ? { purpose, candidateIds: selectedCandidateIds, durationMinutes }
       : { purpose, model, leaderId, durationMinutes };
-    setError(onUpdate((next) => proposeElection(next, actor.id, draft), 'Proposta registada.'));
+    setSaving(true);
+    setError(await propose(draft));
+    setSaving(false);
   }
 
   return (
@@ -120,15 +125,25 @@ function ElectionProposalForm({ group, actor, onUpdate }: GroupFeatureProps) {
         <small>O prazo começa quando a votação abre.{Number(duration) > 0 && ` Duração: ${displayDuration(Number(duration))}.`}</small>
       </label>
       {error && <p className="gv-error" role="alert">{error}</p>}
-      <button className="button button--primary gv-action" type="submit"><Vote aria-hidden="true" size={17} /> Propor eleição</button>
+      <button className="button button--primary gv-action" type="submit" disabled={saving}><Vote aria-hidden="true" size={17} /> Propor eleição</button>
     </form>
   );
 }
 
-function PendingElectionCard({ group, actor, onUpdate, proposal }: GroupFeatureProps & { proposal: ElectionProposal }) {
+function PendingElectionCard({ group, actorId, actions, proposal }: {
+  group: Group; actorId: string; actions: ElectionActions; proposal: ElectionProposal;
+}) {
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const { supportCount, requiredCount, memberCount } = getElectionSupport(group, proposal);
-  const hasSupported = proposal.supporterIds.includes(actor.id);
+  const hasSupported = proposal.supporterIds.includes(actorId);
+
+  async function change(action: ElectionActions['support']) {
+    if (saving) return;
+    setSaving(true);
+    setError(await action(proposal.id));
+    setSaving(false);
+  }
 
   return (
     <article className="gv-card gv-card--ballot">
@@ -142,38 +157,42 @@ function PendingElectionCard({ group, actor, onUpdate, proposal }: GroupFeatureP
       </div>
       {hasSupported && <p className="gv-message" role="status"><CheckCircle2 size={18} aria-hidden="true" /> Já apoiaste esta proposta.</p>}
       <div className="gv-actions">
-        {!hasSupported && <button className="button button--primary" type="button" onClick={() => {
-          setError(onUpdate((next) => supportElectionProposal(next, actor.id, proposal.id), 'Apoio registado.'));
-        }}>Apoiar abertura da votação</button>}
-        {proposal.creatorId === actor.id && <button className="button button--quiet" type="button" onClick={() => {
-          setError(onUpdate((next) => withdrawElectionProposal(next, actor.id, proposal.id), 'Proposta retirada.'));
-        }}>Retirar proposta</button>}
+        {!hasSupported && <button className="button button--primary" type="button" disabled={saving}
+          onClick={() => void change(actions.support)}>Apoiar abertura da votação</button>}
+        {proposal.creatorId === actorId && <button className="button button--quiet" type="button" disabled={saving}
+          onClick={() => void change(actions.withdraw)}>Retirar proposta</button>}
       </div>
       {error && <p className="gv-error" role="alert">{error}</p>}
     </article>
   );
 }
 
-function Ballot({ group, actor, onUpdate, election }: GroupFeatureProps & { election: Election }) {
+function Ballot({ group, actorId, actions, election }: {
+  group: Group; actorId: string; actions: ElectionActions; election: Election;
+}) {
   const [selection, setSelection] = useState('');
   const [error, setError] = useState<string>();
   const [closing, setClosing] = useState(false);
-  const canVote = election.eligibleVoterIds.includes(actor.id);
-  const hasVoted = election.participantIds.includes(actor.id);
-  const manager = canManageGroup(group, actor.id);
+  const [saving, setSaving] = useState(false);
+  const canVote = election.eligibleVoterIds.includes(actorId);
+  const hasVoted = election.participantIds.includes(actorId);
   const deadline = getElectionDeadline(election);
   const closesAt = Number.isFinite(deadline) ? new Date(deadline).toISOString() : undefined;
+  const expired = deadline <= Date.now();
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(onUpdate((next) => voteInElection(next, actor.id, election.id, selection), 'Voto registado.'));
+    if (saving) return;
+    setSaving(true);
+    setError(await actions.vote(election.id, selection));
+    setSaving(false);
   }
 
   return (
     <article className="gv-card gv-card--ballot">
       <div className="gv-card__heading">
-        <div className="gv-card__title-row"><h3>{getElectionTitle(election)}</h3><span className="gv-tag gv-tag--active">Aberta</span></div>
-        <p>Aberta a {displayDate(election.openedAt)} · {election.eligibleVoterIds.length} membros elegíveis</p>
+        <div className="gv-card__title-row"><h3>{getElectionTitle(election)}</h3><span className="gv-tag gv-tag--active">{expired ? 'A apurar' : 'Aberta'}</span></div>
+        <p>Aberta a {displayDate(election.openedAt)} · {election.eligibleCount ?? election.eligibleVoterIds.length} membros elegíveis</p>
         {election.supportCount !== undefined && <p>Abertura apoiada por {election.supportCount} {election.supportCount === 1 ? 'membro' : 'membros'}.</p>}
         {closesAt ? (
           <p className="gv-deadline"><Clock3 size={16} aria-hidden="true" /> Apuramento previsto em <time dateTime={closesAt}>{displayDate(closesAt)}</time> (Lisboa)</p>
@@ -185,9 +204,9 @@ function Ballot({ group, actor, onUpdate, election }: GroupFeatureProps & { elec
           <CheckCircle2 size={20} aria-hidden="true" />
           <div><strong>Voto registado</strong><p>O teu voto é secreto. O resultado aparece aqui quando a votação for apurada.</p></div>
         </div>
-      ) : canVote ? (
+      ) : expired ? <p className="gv-muted" role="status">O prazo terminou. A aguardar o apuramento.</p> : canVote ? (
         <form className="gv-form" onSubmit={submit}>
-          <fieldset className="gv-choices">
+          <fieldset className="gv-choices" disabled={saving}>
             <legend>Boletim secreto</legend>
             <div className="gv-candidates">
               {election.options.map((option) => (
@@ -198,18 +217,18 @@ function Ballot({ group, actor, onUpdate, election }: GroupFeatureProps & { elec
               ))}
             </div>
           </fieldset>
-          <button type="submit" className="button button--primary gv-action" disabled={!selection}><LockKeyhole size={16} aria-hidden="true" /> Votar em segredo</button>
+          <button type="submit" className="button button--primary gv-action" disabled={!selection || saving}><LockKeyhole size={16} aria-hidden="true" /> Votar em segredo</button>
         </form>
       ) : <p className="gv-muted">O teu perfil entrou depois de a votação abrir. Podes acompanhar o resultado.</p>}
       {error && <p className="gv-error" role="alert">{error}</p>}
-      {manager && (
+      {actions.close && (
         <div className="gv-card__footer">
           {closing ? (
             <>
               <p>O fecho antecipado termina a votação agora e publica o resultado.</p>
               <div className="gv-actions">
                 <button type="button" className="button button--quiet" onClick={() => setClosing(false)}>Continuar votação</button>
-                <button type="button" className="button button--primary" onClick={() => setError(onUpdate((next) => closeElection(next, actor.id, election.id), 'Votação apurada.'))}>Encerrar e apurar</button>
+                <button type="button" className="button button--primary" onClick={async () => setError(await actions.close?.(election.id))}>Encerrar e apurar</button>
               </div>
             </>
           ) : <button type="button" className="button button--quiet" onClick={() => setClosing(true)}>Encerrar votação</button>}
@@ -241,11 +260,19 @@ function ElectionResult({ election, actorId, expanded }: { election: Election; a
   );
 }
 
-export function ElectionsPanel(props: GroupFeatureProps) {
-  const { group, actor } = props;
+export function ElectionsPanel({ group, actor, onUpdate, shared }: GroupFeatureProps & { shared?: SharedElections }) {
   if (!isGroupMember(group, actor.id)) return null;
 
-  const { elections, electionProposal } = getGovernanceState(group);
+  const actions: ElectionActions = shared?.actions ?? {
+    propose: (draft) => onUpdate((next) => proposeElection(next, actor.id, draft), 'Proposta registada.'),
+    support: (id) => onUpdate((next) => supportElectionProposal(next, actor.id, id), 'Apoio registado.'),
+    withdraw: (id) => onUpdate((next) => withdrawElectionProposal(next, actor.id, id), 'Proposta retirada.'),
+    vote: (id, optionId) => onUpdate((next) => voteInElection(next, actor.id, id, optionId), 'Voto registado.'),
+    close: canManageGroup(group, actor.id)
+      ? (id) => onUpdate((next) => closeElection(next, actor.id, id), 'Votação apurada.') : undefined,
+  };
+  const ready = !shared || Boolean(shared.data);
+  const { elections, electionProposal } = shared ? shared.data ?? { elections: [], electionProposal: undefined } : getGovernanceState(group);
   const open = elections.find((item) => item.status === 'open');
   const past = elections.filter((item) => item.status !== 'open');
   const results = past.length > 0 && (
@@ -258,11 +285,17 @@ export function ElectionsPanel(props: GroupFeatureProps) {
   return (
     <section className="gv-panel" aria-labelledby="gv-election-title">
       <div className="gv-heading"><Vote size={24} aria-hidden="true" /><div><h2 id="gv-election-title">Eleições</h2><p>A votação abre com o apoio de pelo menos 75% dos membros. Para ser aprovada, uma opção precisa de mais de metade dos votos secretos expressos.</p></div></div>
-      {!open && results}
-      {open && <Ballot key={`${open.id}:${actor.id}`} {...props} election={open} />}
-      {!open && electionProposal && <PendingElectionCard key={`${electionProposal.id}:${actor.id}`} {...props} proposal={electionProposal} />}
-      {!open && !electionProposal && <ElectionProposalForm key={`${group.id}:${group.model}:${actor.id}`} {...props} />}
-      {open && results}
+      {shared?.failed && <div className="gv-card"><p role="alert">Não foi possível carregar as eleições.</p>
+        <button type="button" className="button button--quiet" onClick={() => void shared.refresh()}>Tentar novamente</button></div>}
+      {!ready && !shared?.failed && <p role="status">A carregar as eleições…</p>}
+      {ready && <>
+        {!open && results}
+        {open && <Ballot key={`${open.id}:${actor.id}`} group={group} actorId={actor.id} actions={actions} election={open} />}
+        {!open && electionProposal && <PendingElectionCard key={`${electionProposal.id}:${actor.id}`} group={group} actorId={actor.id}
+          actions={actions} proposal={electionProposal} />}
+        {!open && !electionProposal && <ElectionProposalForm key={`${group.id}:${group.model}:${actor.id}`} group={group} propose={actions.propose} />}
+        {open && results}
+      </>}
     </section>
   );
 }

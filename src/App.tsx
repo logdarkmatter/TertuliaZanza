@@ -36,6 +36,8 @@ import { getAccessDestination, getShareUrl } from './share';
 import { readBrowserGroupFeatures, saveBrowserGroupFeatures, useSharedGroups } from './sharedGroups';
 import { useSharedCalendars } from './sharedCalendars';
 import type { HostedCalendarActions } from './sharedCalendars';
+import { useSharedElections } from './sharedElections';
+import type { SharedElections } from './sharedElections';
 import { accountConfiguration } from './supabase';
 import type { AccountClient, SharedGroupJoin } from './supabase';
 import { AccountStatus, SupabaseAccess } from './SupabaseAccess';
@@ -397,12 +399,12 @@ function Discover({ groups, actorId, onJoin }: { groups: Group[]; actorId: strin
   );
 }
 
-function GroupTabs({ group, section, isHosted }: { group: Group; section: GroupSection; isHosted: boolean }) {
+function GroupTabs({ group, section }: { group: Group; section: GroupSection }) {
   const pending = requiresAdmissionApproval(group)
     ? (group.admissionRequests ?? []).filter((request) => request.status === 'pending').length : 0;
   return (
     <nav className="group-tabs" aria-label="Áreas do grupo">
-      {groupSections.filter(({ id }) => !isHosted || id !== 'elections').map(({ id, label, icon: Icon }) => (
+      {groupSections.map(({ id, label, icon: Icon }) => (
         <a key={id} href={groupLink(group, id)} aria-current={section === id || (id === 'executive' && section === 'executive-history') ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" />{id === 'communications' ? communicationsLabels[group.model] : label}
           {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido pendente' : 'pedidos pendentes'}`}>{pending}</span>}
@@ -412,12 +414,13 @@ function GroupTabs({ group, section, isHosted }: { group: Group; section: GroupS
   );
 }
 
-function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, client, sharedCalendar, administrator, isHosted, legacyDecrees, ...props }: GroupFeatureProps & {
+function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, client, sharedCalendar, sharedElections, administrator, isHosted, legacyDecrees, ...props }: GroupFeatureProps & {
   section: GroupSection; eventId?: string; noticeId?: string; invitation?: ReactNode; admission?: HostedAdmission;
   saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
   handover?: (successorId: string) => Promise<string | undefined>;
   client?: AccountClient;
   sharedCalendar?: HostedCalendarActions;
+  sharedElections?: SharedElections;
   legacyDecrees?: Decree[];
 }) {
   const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
@@ -431,7 +434,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
     case 'constitution':
       return <>{localNotice}<GroupConstitutionPanel {...props} /></>;
     case 'elections':
-      return isHosted ? <p className="group-detail__muted">As eleições partilhadas serão ligadas numa próxima etapa.</p> : <ElectionsPanel {...props} />;
+      return <ElectionsPanel {...props} shared={sharedElections} />;
     case 'executive':
     case 'executive-history':
       return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}
@@ -533,6 +536,10 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const activeActor: Person | undefined = account
     ? { id: account.profile.id, name: account.profile.name, initials: account.profile.initials, color: account.profile.color }
     : people.find((person) => person.id === actorId);
+  const electionGroup = account && activeActor && route.page === 'group'
+    ? state.groups.find((entry) => entry.id === route.id && !entry.archived && isGroupMember(entry, activeActor.id))
+    : undefined;
+  const sharedElections = useSharedElections(account?.client, electionGroup?.id, electionGroup?.executiveRevision, refresh);
   const { theme, toggleTheme, themePending } = useAccountTheme({
     accountKey: account ? `${account.storageKey}:theme` : activeActor ? `tertulia:theme:demo:${activeActor.id}` : undefined,
     remoteTheme: account?.theme,
@@ -609,6 +616,11 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const executiveAdministrator = route.page === 'group' && (route.section === 'executive' || route.section === 'executive-history') && administrator;
   const visibleGroup = group && (group.visibility === 'public' || isGroupMember(group, actor.id) || executiveAdministrator) ? group : undefined;
   const joined = visibleGroup ? isGroupMember(visibleGroup, actor.id) : false;
+  const summaryGroup = visibleGroup && sharedElections?.data ? {
+    ...visibleGroup,
+    governance: { ...getGovernanceState(visibleGroup), elections: sharedElections.data.elections,
+      electionProposal: sharedElections.data.electionProposal },
+  } : visibleGroup;
   const ownRequest = group?.visibility === 'private' && !joined && !executiveAdministrator
     ? getApplicantRequest(group, actor.id) : undefined;
   const activeItem = navigation.find((item) => item.page === (route.page === 'join' ? 'home' : route.page));
@@ -939,18 +951,18 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
               onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
               onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id, administrator) ? () => closeCurrentGroup(visibleGroup) : undefined}
               onLeaveGroup={joined && getGroupLeaderId(visibleGroup) !== actor.id ? () => leaveCurrentGroup(visibleGroup) : undefined}
-              overviewActions={!account && joined && route.section === 'overview' ? <ElectionSummary group={visibleGroup} actor={actor}
+              overviewActions={summaryGroup && joined && route.section === 'overview' ? <ElectionSummary group={summaryGroup} actor={actor}
                 electionsHref={groupLink(visibleGroup, 'elections')} /> : undefined}
               onSaveIdentity={account ? (changes) => saveSharedIdentity(visibleGroup, changes) : undefined}
               onUpdate={(update, success) => updateGroup(visibleGroup.id, update, success)}
-              navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} isHosted={!!account} /> : executiveAdministrator ? (
+              navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} /> : executiveAdministrator ? (
                 <div><a className="button button--quiet" href="#/admin">Voltar à administração</a></div>
               ) : undefined}>
               {(joined || executiveAdministrator) && route.section !== 'overview' ? (
                 <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
                   eventId={route.eventId} noticeId={route.noticeId} group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
                   administrator={administrator} isHosted={!!account} saveExecutive={account ? saveSharedExecutive : undefined}
-                  client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)}
+                  client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)} sharedElections={sharedElections}
                   legacyDecrees={browserFeatures[visibleGroup.id]?.rules?.decrees}
                   handover={account ? (successorId) => updateSharedGroup(account.client.rpc('tz_handover_group', {
                     p_group_id: visibleGroup.id, p_successor_id: successorId, p_expected_revision: visibleGroup.executiveRevision ?? 0,

@@ -19,6 +19,7 @@ export type Election = ElectionQuestion & {
   closesAt?: string;
   closedAt?: string;
   supportCount?: number;
+  eligibleCount?: number;
   eligibleVoterIds: string[];
   participantIds: string[];
   tally: Record<string, number>;
@@ -29,6 +30,8 @@ export type ElectionProposal = ElectionQuestion & {
   creatorId: string;
   durationMinutes: number;
   supporterIds: string[];
+  supportCount?: number;
+  memberCount?: number;
 };
 
 type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'delegation' | 'handover';
@@ -55,7 +58,7 @@ export type GovernanceState = {
   history: ExecutiveSnapshot[];
 };
 
-type ElectionDraft = (
+export type ElectionDraft = (
   | { purpose: 'leadership'; candidateIds: string[] }
   | { purpose: 'model'; model: Model; leaderId?: string }
 ) & { durationMinutes?: number };
@@ -182,8 +185,9 @@ export function isLeadershipRole(role: Role): boolean {
 
 export function getElectionSupport(group: Group, proposal?: ElectionProposal) {
   const memberIds = new Set(group.members.map(({ id }) => id));
-  const supportCount = new Set(proposal?.supporterIds.filter((id) => memberIds.has(id))).size;
-  return { memberCount: memberIds.size, supportCount, requiredCount: Math.ceil(memberIds.size * 3 / 4) };
+  const memberCount = proposal?.memberCount ?? memberIds.size;
+  const supportCount = proposal?.supportCount ?? new Set(proposal?.supporterIds.filter((id) => memberIds.has(id))).size;
+  return { memberCount, supportCount, requiredCount: Math.ceil(memberCount * 3 / 4) };
 }
 
 function ensureElectionMember(group: Group, actorId: string) {
