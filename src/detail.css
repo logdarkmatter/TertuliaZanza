@@ -365,7 +365,9 @@
   color: var(--danger);
 }
 .group-detail__closure-trigger:hover { background: var(--hover-bg); }
+.button.group-detail__leave-trigger,
 .group-detail__closure-confirm { background: var(--danger); color: var(--surface); }
+.button.group-detail__leave-trigger:hover,
 .group-detail__closure-confirm:hover { filter: brightness(.92); }
 
 :root[data-theme='dark'] .group-tabs a:not([aria-current='page']):hover { background: var(--hover-bg); }

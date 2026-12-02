@@ -227,7 +227,7 @@ function LeaveGroupAction({ group, onLeave }: { group: Group; onLeave: NonNullab
   const [confirming, setConfirming] = useState(false);
   return (
     <div className="group-detail__card group-detail__closure">
-      <button className="button group-detail__closure-trigger" type="button" onClick={() => setConfirming(true)}>Sair do grupo</button>
+      <button className="button group-detail__leave-trigger" type="button" onClick={() => setConfirming(true)}>Sair do grupo</button>
       {confirming && <GroupConfirmationDialog title="Sair do grupo"
         description={`Vais deixar de fazer parte de «${group.name}». Para voltares, aplicam-se as regras de entrada do grupo.`}
         confirmLabel="Confirmar saída" pendingMessage="A sair do grupo…" failureMessage="Não foi possível sair do grupo. Tenta novamente."
