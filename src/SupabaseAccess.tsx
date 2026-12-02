@@ -158,7 +158,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
 
   useEffect(() => {
     if (user && route.mode && (!authReturn || authReturnHandled)) {
-      window.location.replace(route.next ?? '#/profile');
+      window.location.replace(route.next ?? (route.mode === 'login' ? '#/' : '#/profile'));
     }
   }, [authReturn, authReturnHandled, route, user]);
 
@@ -166,7 +166,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
     try {
       const { error } = await client.auth.signInWithPassword({ email: normalizedEmail(email), password });
       if (error) return getAuthErrorMessage(error, 'Não foi possível iniciar sessão. Tenta novamente.');
-      window.location.replace(route.next ?? '#/profile');
+      window.location.replace(route.next ?? '#/');
     } catch {
       return 'Não foi possível iniciar sessão. Tenta novamente.';
     }

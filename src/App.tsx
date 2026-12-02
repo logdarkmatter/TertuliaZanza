@@ -529,9 +529,9 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     try { window.sessionStorage.setItem(profileSessionKey, id ?? signedOutProfile); } catch { /* The session remains available in this tab while the app stays open. */ }
   }
 
-  function completeAccess(id: string) {
+  function completeAccess(id: string, fallback = '#/') {
     setAccountSession(id);
-    window.location.replace(nextAfterAccess ?? '#/profile');
+    window.location.replace(nextAfterAccess ?? fallback);
   }
 
   async function signIn(email: string, password: string) {
@@ -550,7 +550,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
       const { state: next, profile } = await registerAccount(readCurrentState(), input, readCurrentState);
       saveState(next);
       setState(next);
-      completeAccess(profile.id);
+      completeAccess(profile.id, '#/profile');
     } catch (error) {
       return error instanceof Error ? error.message : 'Não foi possível criar a conta de teste.';
     }
