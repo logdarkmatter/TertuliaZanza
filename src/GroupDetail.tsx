@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { CalendarDays, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
-import { getGroupEvents, getLisbonDate } from './activity';
-import { canManageGroupOperations, formatModel, getCover, governance, type Group, type GroupFeatureProps, type Person } from './domain';
+import { ArrowRight, CalendarDays, Clock3, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
+import { getGroupEventHref, getGroupEvents, getLisbonDate } from './activity';
+import { canManageGroupOperations, formatModel, getCover, getGroupLeaderId, governance, type Group, type GroupFeatureProps, type Person } from './domain';
 import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { GroupAnthem } from './GroupAnthem';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
@@ -24,10 +24,16 @@ type GroupDetailProps = {
   onCloseGroup?: () => string | undefined | Promise<string | undefined>;
   onLeaveGroup?: () => string | undefined | Promise<string | undefined>;
   client?: AccountClient;
+  calendarError?: boolean;
 };
 
-function GroupMemberList({ members, actorId, noticeId }: { members: Person[]; actorId: string; noticeId?: string }) {
-  const linkedId = members.find(({ id }) => id === noticeId)?.id;
+function GroupMembers({ group, actorId, noticeId }: { group: Group; actorId: string; noticeId?: string }) {
+  const linkedMember = group.members.find(({ id }) => id === noticeId);
+  const linkedId = linkedMember?.id;
+  const memberPage = `#/groups/${group.id}/members`;
+  const preview = group.members.slice(0, 4);
+  if (linkedMember && !preview.some(({ id }) => id === linkedId)) preview[preview.length - 1] = linkedMember;
+
   useEffect(() => {
     if (!linkedId) return;
     const linked = document.getElementById(`group-member-${linkedId}`);
@@ -36,32 +42,36 @@ function GroupMemberList({ members, actorId, noticeId }: { members: Person[]; ac
   }, [linkedId]);
 
   return (
-    <ul className="group-detail__people">
-      {members.map((member) => (
-        <li key={member.id} id={member.id === noticeId ? `group-member-${member.id}` : undefined}
-          className={member.id === noticeId ? 'gv-notice-target' : undefined} tabIndex={member.id === noticeId ? -1 : undefined}>
-          <PersonAvatar className="group-detail__avatar" person={member} />
-          <span>{member.name} {member.id === actorId && <small>(tu)</small>}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function GroupMembers({ group, actorId, noticeId }: { group: Group; actorId: string; noticeId?: string }) {
-  return (
     <section className="group-detail__card" aria-labelledby="group-members-title">
       <div className="group-detail__card-heading">
         <span className="group-detail__section-icon"><Users size={20} aria-hidden="true" /></span>
         <h2 id="group-members-title">Membros</h2>
         <span className="group-detail__count">{group.members.length}</span>
       </div>
-      <GroupMemberList members={group.members} actorId={actorId} noticeId={noticeId} />
+      <ul className="group-detail__people">
+        {preview.map((member) => (
+          <li key={member.id} id={member.id === linkedId ? `group-member-${member.id}` : undefined}
+            className={member.id === linkedId ? 'gv-notice-target' : undefined} tabIndex={member.id === linkedId ? -1 : undefined}>
+            <a href={`${memberPage}?${new URLSearchParams({ notice: member.id })}`}>
+              <PersonAvatar className="group-detail__avatar" person={member} />
+              <span>{member.name}{member.id === actorId && <small> · Tu</small>}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <a className="group-detail__card-link" href={memberPage}>Ver todos os membros <ArrowRight size={16} aria-hidden="true" /></a>
     </section>
   );
 }
 
 function GroupGovernment({ group }: { group: Group }) {
+  const leaderId = getGroupLeaderId(group);
+  const leader = group.members.find(({ id }) => id === leaderId);
+  const delegate = group.members.find(({ id }) => id === group.governance?.delegateId);
+  const roles = group.model === 'assembly' ? [] : [
+    { title: group.model === 'monarchy' ? 'Rei' : 'Presidente', holder: leader },
+    ...(delegate ? [{ title: group.model === 'monarchy' ? 'Regente' : 'Presidente interino', holder: delegate }] : []),
+  ];
   return (
     <section className="group-detail__card" aria-labelledby="group-government-title">
       <div className="group-detail__card-heading">
@@ -70,21 +80,59 @@ function GroupGovernment({ group }: { group: Group }) {
       </div>
       <p className="group-detail__model">{formatModel(group.model)}</p>
       <p className="group-detail__muted">{governance[group.model].description}</p>
-      {group.roles.length > 0 && (
+      {roles.length > 0 && (
         <dl className="group-detail__roles">
-          {group.roles.map((role, index) => {
-            const holder = group.members.find((member) => member.id === role.personId);
-            return (
-              <div key={`${role.title}-${index}`}>
-                <dt>{role.title}</dt>
-                <dd>{holder?.name ?? 'Por preencher'}</dd>
-              </div>
-            );
-          })}
+          {roles.map(({ title, holder }) => <div key={title}>
+            <dt>{title}</dt>
+            <dd>{holder && <PersonAvatar className="group-detail__avatar" person={holder} />}{holder?.name ?? 'Por preencher'}</dd>
+          </div>)}
         </dl>
       )}
+      <a className="group-detail__card-link" href={`#/groups/${group.id}/executive`}>Ver executivo <ArrowRight size={16} aria-hidden="true" /></a>
     </section>
   );
+}
+
+const meetingDate = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'long', timeZone: 'Europe/Lisbon' });
+const meetingTime = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Lisbon',
+});
+const meetingResponseLabels = { yes: 'Sim', no: 'Não', maybe: 'Talvez' } as const;
+
+function NextGroupMeeting({ group, actorId, loading, calendarError }: {
+  group: Group; actorId: string; loading: boolean; calendarError?: boolean;
+}) {
+  const now = new Date();
+  const today = getLisbonDate(now);
+  const timeNow = meetingTime.format(now);
+  const event = getGroupEvents(group).find(({ date, time }) => date > today || (date === today && (!time || time >= timeNow)));
+  const response = event?.responses?.[actorId];
+
+  return <section className="group-detail__card group-detail__meeting" aria-labelledby="group-event-title">
+    <div className="group-detail__card-heading">
+      <span className="group-detail__section-icon"><CalendarDays size={20} aria-hidden="true" /></span>
+      <h2 id="group-event-title">Próximo encontro</h2>
+    </div>
+    {event ? <>
+      <h3>{event.title}</h3>
+      <ul className="group-detail__meeting-info">
+        <li><CalendarDays size={16} aria-hidden="true" /> <time dateTime={event.date}>{meetingDate.format(new Date(`${event.date}T12:00:00Z`))}</time></li>
+        {event.time && <li><Clock3 size={16} aria-hidden="true" /> <time dateTime={event.time}>{event.time}</time></li>}
+        {event.location && <li><MapPin size={16} aria-hidden="true" /> {event.location}</li>}
+      </ul>
+      <div className="group-detail__meeting-footer">
+        <a className={`button ${response ? 'button--quiet' : 'button--primary'}`} href={getGroupEventHref(group.id, event.id)}>
+          {response ? 'Ver evento' : 'Responder ao evento'} <ArrowRight size={16} aria-hidden="true" />
+        </a>
+        {response && <p className="group-detail__muted">A tua resposta: <strong>{meetingResponseLabels[response]}</strong></p>}
+      </div>
+    </> : <>
+      <p className="group-detail__muted" role={loading ? 'status' : undefined}>
+        {calendarError ? 'Não foi possível carregar a agenda.' : loading ? 'A carregar a agenda…' : 'Ainda não há encontros marcados.'}
+      </p>
+      <a className="group-detail__card-link" href={getGroupEventHref(group.id)}>Ver agenda <ArrowRight size={16} aria-hidden="true" /></a>
+    </>}
+  </section>;
 }
 
 type IdentityProps = Pick<GroupDetailProps, 'group' | 'onUpdate' | 'onSaveIdentity' | 'client'> & { actorId: string };
@@ -270,10 +318,9 @@ function LeaveGroupAction({ group, onLeave }: { group: Group; onLeave: NonNullab
   );
 }
 
-export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup, client, noticeId }: GroupDetailProps) {
+export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup, client, noticeId, calendarError }: GroupDetailProps) {
   const privateGroup = group.visibility === 'private';
   const VisibilityIcon = privateGroup ? LockKeyhole : Globe2;
-  const nextEvent = joined && !children ? getGroupEvents(group).find((event) => event.date >= getLisbonDate()) : undefined;
   const memberCount = group.memberCount ?? group.members.length;
 
   return (
@@ -309,28 +356,12 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
       {joined && !children && (
         <>
           {overviewActions}
-          <GroupIdentitySection key={`identity:${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} client={client} />
-
           <div className="group-detail__grid">
+            <NextGroupMeeting group={group} actorId={actor.id} loading={Boolean(client && !group.sharedCalendar && !calendarError)} calendarError={calendarError} />
             <GroupMembers group={group} actorId={actor.id} noticeId={noticeId} />
-            <GroupGovernment group={group} />
           </div>
-
-          {nextEvent && (
-            <section className="group-detail__card" aria-labelledby="group-event-title">
-              <div className="group-detail__card-heading">
-                <span className="group-detail__section-icon"><CalendarDays size={20} aria-hidden="true" /></span>
-                <h2 id="group-event-title">Próximo encontro</h2>
-              </div>
-              <p className="group-detail__model">
-                <a className="group-detail__event-link" href={`#/groups/${group.id}/agenda/${nextEvent.id}`}>{nextEvent.title}</a>
-              </p>
-              <p className="group-detail__muted">
-                <time dateTime={nextEvent.date}>{new Date(`${nextEvent.date}T12:00:00`).toLocaleDateString('pt-PT', { dateStyle: 'long' })}</time>
-                {' · '}{nextEvent.location}
-              </p>
-            </section>
-          )}
+          <GroupIdentitySection key={`identity:${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} client={client} />
+          <GroupGovernment group={group} />
           {onCloseGroup && <GroupClosure key={`closure:${group.id}:${actor.id}`} name={group.name} onCloseGroup={onCloseGroup} />}
           {onLeaveGroup && <LeaveGroupAction key={`leave:${group.id}:${actor.id}`} group={group} onLeave={onLeaveGroup} />}
         </>

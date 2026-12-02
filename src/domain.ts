@@ -213,7 +213,7 @@ export const governance: Record<Model, { label: string; description: string }> =
   },
   presidential: {
     label: 'Presidencial',
-    description: 'O fundador é o primeiro presidente. Pode delegar poderes e ter ministros.',
+    description: 'O presidente lidera o grupo com o apoio dos ministros do Conselho Zanza. Pode nomear um interino.',
   },
 };
 

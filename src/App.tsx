@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  BookOpen, CalendarDays, Check, ChevronRight, CircleHelp, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
+  BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
   LockKeyhole, MapPin, Megaphone, Menu, MessagesSquare, Moon, Plus, Scale, Search, ShieldCheck, Sun, Trophy, UserRound, Users, Vote, X,
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
@@ -75,18 +75,18 @@ const navigation = [
 ] as const;
 
 const groupSections = [
-  { id: 'overview', label: 'Visão geral', icon: LayoutGrid },
-  { id: 'constitution', label: 'Constituição', icon: BookOpen },
-  { id: 'members', label: 'Membros', icon: Users },
-  { id: 'admissions', label: 'Convites', icon: KeyRound },
-  { id: 'executive', label: 'Executivo', icon: Landmark },
-  { id: 'elections', label: 'Eleições', icon: Vote },
-  { id: 'motions', label: 'Moções', icon: Scale },
-  { id: 'decrees', label: 'Decretos', icon: FileText },
-  { id: 'communications', label: 'Comunicações', icon: Megaphone },
-  { id: 'agenda', label: 'Agenda', icon: CalendarDays },
-  { id: 'gossip', label: 'Gossip', icon: MessagesSquare },
-  { id: 'zanza-award', label: 'Zanza de Ouro', icon: Trophy },
+  { id: 'overview', label: 'Visão geral', icon: LayoutGrid, menu: 'main' },
+  { id: 'agenda', label: 'Agenda', icon: CalendarDays, menu: 'main' },
+  { id: 'members', label: 'Membros', icon: Users, menu: 'main' },
+  { id: 'admissions', label: 'Convites', icon: KeyRound, menu: 'main' },
+  { id: 'constitution', label: 'Constituição', icon: BookOpen, menu: 'main' },
+  { id: 'executive', label: 'Executivo', icon: Landmark, menu: 'governance' },
+  { id: 'elections', label: 'Eleições', icon: Vote, menu: 'governance' },
+  { id: 'motions', label: 'Moções', icon: Scale, menu: 'governance' },
+  { id: 'decrees', label: 'Decretos', icon: FileText, menu: 'governance' },
+  { id: 'communications', label: 'Comunicações', icon: Megaphone, menu: 'governance' },
+  { id: 'gossip', label: 'Gossip', icon: MessagesSquare, menu: 'social' },
+  { id: 'zanza-award', label: 'Zanza de Ouro', icon: Trophy, menu: 'social' },
 ] as const;
 type GroupSection = (typeof groupSections)[number]['id'] | 'executive-history' | 'executive-council' | 'members-expulsions';
 const communicationsLabels: Record<Group['model'], string> = {
@@ -411,17 +411,69 @@ function Discover({ groups, actorId, onJoin }: { groups: Group[]; actorId: strin
 }
 
 function GroupTabs({ group, section, actorId }: { group: Group; section: GroupSection; actorId: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const overflowId = useId();
+  const allowedSections = groupSections.filter(({ id }) => id !== 'motions' || group.model === 'presidential');
+  const parentSection = section === 'members-expulsions' ? 'members'
+    : section === 'executive-history' || section === 'executive-council' ? 'executive' : section;
+  const sectionName = ({ id, label }: (typeof groupSections)[number]) => id === 'communications' ? communicationsLabels[group.model] : label;
+  const overflowSection = allowedSections.find(({ id, menu }) => id === parentSection && menu !== 'main');
   const pending = (group.admissionRequests ?? []).filter((request) => getAdmissionAction(group, request, actorId)).length;
+
+  useEffect(() => {
+    if (!expanded) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !nav.current?.contains(event.target)) setExpanded(false);
+    };
+    const close = () => setExpanded(false);
+    document.addEventListener('pointerdown', closeOutside);
+    window.addEventListener('hashchange', close);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      window.removeEventListener('hashchange', close);
+    };
+  }, [expanded]);
+
+  function renderLink(entry: (typeof groupSections)[number]) {
+    const { id, icon: Icon } = entry;
+    return <a key={id} href={groupLink(group, id)} aria-current={parentSection === id ? 'page' : undefined}
+      onClick={() => {
+        if (expanded && entry.menu !== 'main') trigger.current?.focus();
+        setExpanded(false);
+      }}>
+      <Icon size={17} aria-hidden="true" /><span>{sectionName(entry)}</span>
+      {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido à tua espera' : 'pedidos à tua espera'}`}>{pending}</span>}
+    </a>;
+  }
+
   return (
-    <nav className="group-tabs" aria-label="Áreas do grupo">
-      {groupSections.filter(({ id }) => id !== 'motions' || group.model === 'presidential').map(({ id, label, icon: Icon }) => (
-        <a key={id} href={groupLink(group, id)} aria-current={section === id ||
-          (id === 'members' && section === 'members-expulsions') ||
-          (id === 'executive' && (section === 'executive-history' || section === 'executive-council')) ? 'page' : undefined}>
-          <Icon size={17} aria-hidden="true" />{id === 'communications' ? communicationsLabels[group.model] : label}
-          {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido à tua espera' : 'pedidos à tua espera'}`}>{pending}</span>}
-        </a>
-      ))}
+    <nav className="group-tabs" ref={nav} aria-label="Áreas do grupo" onKeyDown={(event) => {
+      if (event.key !== 'Escape' || !expanded) return;
+      event.preventDefault();
+      setExpanded(false);
+      trigger.current?.focus();
+    }}>
+      <div className="group-tabs__links">
+        {allowedSections.filter(({ menu }) => menu === 'main').map(renderLink)}
+        <button type="button" className="group-tabs__more" ref={trigger} aria-expanded={expanded}
+          aria-controls={overflowId} data-current={overflowSection ? true : undefined}
+          aria-label={overflowSection ? `Mais áreas do grupo. Área atual: ${sectionName(overflowSection)}` : 'Mais áreas do grupo'}
+          onClick={() => setExpanded(!expanded)}>
+          <span>Mais</span><ChevronDown size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <div id={overflowId} className="group-tabs__overflow" hidden={!expanded}>
+        <div className="group-tabs__category" role="group" aria-label="Governação">
+          <p>Governação</p>
+          {allowedSections.filter(({ menu }) => menu === 'governance').map(renderLink)}
+        </div>
+        <div className="group-tabs__category" role="group" aria-label="Convívio">
+          <p>Convívio</p>
+          {allowedSections.filter(({ menu }) => menu === 'social').map(renderLink)}
+        </div>
+      </div>
     </nav>
   );
 }
@@ -991,7 +1043,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
             <AdmissionApplicantView group={group} request={ownRequest} onRetry={() => setDialog('join')}
               onRefresh={account ? refresh : undefined} noticeId={admissionNoticeId} />
           ) : visibleGroup ? (
-            <GroupDetail group={visibleGroup} joined={joined} actor={actor} client={account?.client}
+            <GroupDetail group={visibleGroup} joined={joined} actor={actor} client={account?.client} calendarError={calendarError}
               noticeId={route.section === 'overview' ? route.noticeId : undefined}
               onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
               onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id, administrator) ? () => closeCurrentGroup(visibleGroup) : undefined}
