@@ -53,6 +53,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    33. [20261202028000_lock_admission_votes_and_prioritize_requests.sql](supabase/migrations/20261202028000_lock_admission_votes_and_prioritize_requests.sql) locks confirmed admission votes and prioritizes requests requiring action in the notification bell.
    34. [20261202029000_reconcile_member_appointment_journeys.sql](supabase/migrations/20261202029000_reconcile_member_appointment_journeys.sql) reconstructs verified presidential and minister appointments in member journeys.
    35. [20261202030000_backfill_current_minister_journeys.sql](supabase/migrations/20261202030000_backfill_current_minister_journeys.sql) saves existing minister assignments that have no recorded appointment date.
+   36. [20261202031000_queue_state_communication_emails.sql](supabase/migrations/20261202031000_queue_state_communication_emails.sql) queues email for new state communications while preserving in-app alerts.
 
    ```sh
    supabase login
@@ -98,6 +99,12 @@ New passwords in the app require at least eight characters with uppercase and lo
 4. In **Vault**, add `event_reminder_project_url` with the Supabase Project URL and `event_reminder_secret` with the same random value as `EVENT_REMINDER_SECRET`. Run the [Cron setup SQL](supabase/enable_event_reminder_cron.sql) in the SQL Editor. The `tz-event-reminders` job checks for due reminders every five minutes. Review the function invocation status in the dashboard. [Supabase scheduled functions](https://supabase.com/docs/guides/functions/schedule-functions)
 5. To check SMTP without sending a message, invoke the function from the dashboard with a POST body of `{"checkSmtp":true}` and the private `x-reminder-secret` header. Expect `{"smtpReady":true}`. Then create a private test event within the next 24 hours and answer **Sim** with a test account that can receive mail. Confirm the notification and check the inbox after the next job run.
    If the SMTP test returns HTTP 502, use its `code`, `responseCode`, and `timeoutType` fields to identify the failure. Gmail responses `534` and `535` indicate an authentication problem. Check that the Gmail address and app password belong to the same account. [Gmail SMTP codes](https://support.google.com/mail/answer/3726730) · [Nodemailer error reference](https://nodemailer.com/errors)
+
+### Enable state communication emails
+
+1. Apply the state communication email migration after setting up the event reminder emails.
+2. Deploy the updated [`send-event-reminders` function source](supabase/functions/send-event-reminders/index.ts) over the existing Supabase Edge Function. It uses the same secrets and scheduled job, which runs every five minutes.
+3. Publish a new communication in a test group. Members with confirmed e-mail addresses should receive the message and a link that opens it. The communication should also appear in the in-app notification bell. The function reports communication delivery counts under `communications`.
 
 ### Deploy to Vercel
 

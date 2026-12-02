@@ -1,19 +1,54 @@
 import nodemailer from 'npm:nodemailer@10.6.2';
 
-type Reminder = {
+type Delivery = {
   address: string;
-  eventId: string;
   groupId: string;
   title: string;
   groupName: string;
+  messageId: string;
+};
+
+type Reminder = Delivery & {
+  eventId: string;
   startsAt: string;
   location: string;
-  messageId: string;
+};
+
+type Communication = Delivery & {
+  communicationId: string;
+  authorName: string;
+  body: string;
 };
 
 const dateFormat = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Lisbon',
 });
+
+function reminderMessage(payload: Reminder, url: URL) {
+  url.hash = `/groups/${encodeURIComponent(payload.groupId)}/agenda/${encodeURIComponent(payload.eventId)}`;
+  return {
+    subject: `Lembrete: ${payload.title}`,
+    text: [
+      `Confirmaste presença em «${payload.title}», do grupo «${payload.groupName}».`,
+      dateFormat.format(new Date(payload.startsAt)),
+      payload.location,
+      `Ver evento e alterar resposta: ${url.href}`,
+    ].filter(Boolean).join('\n\n'),
+  };
+}
+
+function communicationMessage(payload: Communication, url: URL) {
+  url.hash = `/groups/${encodeURIComponent(payload.groupId)}/communications?${new URLSearchParams({ notice: payload.communicationId })}`;
+  return {
+    subject: `Comunicado de Estado · ${payload.groupName} · ${payload.title}`,
+    text: [
+      `Publicado por ${payload.authorName} no grupo «${payload.groupName}».`,
+      payload.title,
+      payload.body,
+      `Ver comunicado na Tertúlia Zanza: ${url.href}`,
+    ].join('\n\n'),
+  };
+}
 
 const smtpErrorCodes = new Set([
   'EAUTH', 'ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'ETLS', 'EDNS', 'EPROTOCOL',
@@ -58,7 +93,7 @@ Deno.serve(async (request) => {
   const password = Deno.env.get('EVENT_SMTP_PASSWORD')?.replace(/\s/g, '');
   const appUrl = Deno.env.get('EVENT_APP_URL');
   if (!projectUrl || !serviceKey || !sender || !password || !appUrl) {
-    return Response.json({ error: 'Reminder configuration is incomplete.' }, { status: 503 });
+    return Response.json({ error: 'Group email configuration is incomplete.' }, { status: 503 });
   }
   const app = new URL(appUrl);
   if (app.protocol !== 'https:' || app.username || app.password) {
@@ -90,35 +125,30 @@ Deno.serve(async (request) => {
       body: JSON.stringify(arguments_),
       signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) throw new Error('Reminder database operation failed.');
+    if (!response.ok) throw new Error('Email queue database operation failed.');
     const body = await response.text();
     return (body ? JSON.parse(body) : undefined) as T;
   }
 
-  async function deliver(claimId: string) {
-    const payload = await rpc<Reminder | null>('tz_load_event_reminder', { p_claim_id: claimId });
-    if (!payload) return false;
-    const url = new URL(app);
-    url.hash = `/groups/${encodeURIComponent(payload.groupId)}/agenda/${encodeURIComponent(payload.eventId)}`;
-    const text = [
-      `Confirmaste presença em «${payload.title}», do grupo «${payload.groupName}».`,
-      dateFormat.format(new Date(payload.startsAt)),
-      payload.location,
-      `Ver evento e alterar resposta: ${url.href}`,
-    ].filter(Boolean).join('\n\n');
-    await transport.sendMail({
-      from: { name: 'Tertúlia Zanza', address: sender! },
-      to: { name: '', address: payload.address },
-      messageId: `<${payload.messageId}@${app.hostname}>`,
-      subject: `Lembrete: ${payload.title}`,
-      text,
-    });
-    await rpc('tz_complete_event_reminder', { p_claim_id: claimId });
-    return true;
-  }
+  async function dispatch<Payload extends Delivery>(
+    claim: string, load: string, complete: string,
+    format: (payload: Payload, url: URL) => { subject: string; text: string },
+  ) {
+    async function deliver(claimId: string) {
+      const args = { p_claim_id: claimId };
+      const payload = await rpc<Payload | null>(load, args);
+      if (!payload) return false;
+      await transport.sendMail({
+        from: { name: 'Tertúlia Zanza', address: sender! },
+        to: { name: '', address: payload.address },
+        messageId: `<${payload.messageId}@${app.hostname}>`,
+        ...format(payload, new URL(app)),
+      });
+      await rpc(complete, args);
+      return true;
+    }
 
-  try {
-    const claims = await rpc<string[]>('tz_claim_event_reminders');
+    const claims = await rpc<string[]>(claim);
     let sent = 0;
     let failed = 0;
     for (let offset = 0; offset < claims.length; offset += 3) {
@@ -128,9 +158,22 @@ Deno.serve(async (request) => {
         else if (result.value) sent += 1;
       }
     }
-    return Response.json({ claimed: claims.length, sent, failed }, { status: failed ? 502 : 200 });
-  } catch {
-    return Response.json({ error: 'Reminder queue is unavailable.' }, { status: 503 });
+    return { claimed: claims.length, sent, failed };
+  }
+
+  try {
+    const [reminders, communications] = await Promise.allSettled([
+      dispatch('tz_claim_event_reminders', 'tz_load_event_reminder', 'tz_complete_event_reminder', reminderMessage),
+      dispatch('tz_claim_communication_emails', 'tz_load_communication_email', 'tz_complete_communication_email', communicationMessage),
+    ]);
+    const reminderStats = reminders.status === 'fulfilled' ? reminders.value
+      : { claimed: 0, sent: 0, failed: 0, error: 'Reminder queue is unavailable.' };
+    const communicationStats = communications.status === 'fulfilled' ? communications.value
+      : { claimed: 0, sent: 0, failed: 0, error: 'Communication email queue is unavailable.' };
+    const unavailable = reminders.status === 'rejected' || communications.status === 'rejected';
+    return Response.json({ ...reminderStats, communications: communicationStats }, {
+      status: unavailable ? 503 : reminderStats.failed || communicationStats.failed ? 502 : 200,
+    });
   } finally {
     transport.close();
   }
