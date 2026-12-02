@@ -16,6 +16,7 @@ import { AccountNotifications, GroupActivityPanel } from './GroupActivityPanel';
 import { AdmissionApplicantView, GroupAdmissionsPanel, MyAdmissionRequests } from './GroupAdmissionsPanel';
 import { CreateGroupDialog, JoinCodeDialog } from './GroupDialogs';
 import { GroupDetail, GroupInviteCard } from './GroupDetail';
+import { GroupMembersPanel } from './GroupMembersPanel';
 import type { GroupIdentityChanges } from './GroupDetail';
 import { ElectionSummary } from './ElectionSummary';
 import { ElectionsPanel } from './ElectionsPanel';
@@ -71,6 +72,7 @@ const navigation = [
 
 const groupSections = [
   { id: 'overview', label: 'Visão geral', icon: LayoutGrid },
+  { id: 'members', label: 'Membros', icon: Users },
   { id: 'admissions', label: 'Convites', icon: KeyRound },
   { id: 'decrees', label: 'Decretos', icon: FileText },
   { id: 'constitution', label: 'Constituição', icon: BookOpen },
@@ -432,6 +434,8 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
 }) {
   const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
   switch (section) {
+    case 'members':
+      return <GroupMembersPanel group={props.group} actor={props.actor} client={client} refreshGroups={refreshGroups} />;
     case 'admissions':
       return <GroupAdmissionsPanel {...props} {...admission} invitation={invitation} />;
     case 'decrees':

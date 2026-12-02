@@ -24,6 +24,19 @@ type GroupDetailProps = {
   client?: AccountClient;
 };
 
+export function GroupMemberList({ members, actorId }: { members: Person[]; actorId: string }) {
+  return (
+    <ul className="group-detail__people">
+      {members.map((member) => (
+        <li key={member.id}>
+          <span className="group-detail__avatar" style={{ backgroundColor: member.color }} aria-hidden="true">{member.initials}</span>
+          <span>{member.name} {member.id === actorId && <small>(tu)</small>}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function GroupMembers({ group, actorId }: { group: Group; actorId: string }) {
   return (
     <section className="group-detail__card" aria-labelledby="group-members-title">
@@ -32,14 +45,7 @@ function GroupMembers({ group, actorId }: { group: Group; actorId: string }) {
         <h2 id="group-members-title">Membros</h2>
         <span className="group-detail__count">{group.members.length}</span>
       </div>
-      <ul className="group-detail__people">
-        {group.members.map((member) => (
-          <li key={member.id}>
-            <span className="group-detail__avatar" style={{ backgroundColor: member.color }} aria-hidden="true">{member.initials}</span>
-            <span>{member.name} {member.id === actorId && <small>(tu)</small>}</span>
-          </li>
-        ))}
-      </ul>
+      <GroupMemberList members={group.members} actorId={actorId} />
     </section>
   );
 }

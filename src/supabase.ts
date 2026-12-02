@@ -11,6 +11,7 @@ import type { OfficialContent } from './officialContent';
 import type { OfficialNotification } from './officialNotifications';
 import type { ZanzaAwardState } from './ZanzaAwardPanel';
 import type { ZanzaCouncilState } from './ZanzaCouncilPanel';
+import type { GroupExpulsionsState } from './GroupMembersPanel';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -48,6 +49,9 @@ type Database = {
       tz_edit_presidential_draft: { Args: { p_draft_id: string; p_token: string; p_input: GroupInput }; Returns: string };
       tz_delete_presidential_draft: { Args: { p_draft_id: string; p_token: string }; Returns: undefined };
       tz_leave_group: { Args: GroupIdentifier; Returns: undefined };
+      tz_group_expulsions: { Args: GroupIdentifier; Returns: GroupExpulsionsState | null };
+      tz_start_group_expulsion: { Args: GroupIdentifier & { p_member_id: string }; Returns: undefined };
+      tz_vote_group_expulsion: { Args: GroupIdentifier & { p_expulsion_id: string; p_approved: boolean }; Returns: undefined };
       tz_handover_group: { Args: GroupIdentifier & { p_successor_id: string; p_expected_revision: number }; Returns: undefined };
       tz_group_handover_history: { Args: GroupIdentifier; Returns: { startedAt: string; history: ExecutiveSnapshot[] } };
       tz_group_elections: { Args: GroupIdentifier; Returns: SharedElectionState };
