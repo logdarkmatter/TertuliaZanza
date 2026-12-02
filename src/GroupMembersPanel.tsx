@@ -36,7 +36,7 @@ const rules: Record<Model, string> = {
 function ExpulsionBallot({ entry, busy, onVote }: { entry: Expulsion; busy: boolean; onVote: (approved: boolean) => void }) {
   const [choice, setChoice] = useState<boolean>();
   return (
-    <article className="gv-card gv-card--ballot">
+    <article className="gv-card gv-card--ballot gv-notice-target" id={`expulsion-${entry.id}`} tabIndex={-1}>
       <div className="gv-card__heading">
         <h3>{entry.memberName}</h3>
         {entry.closesAt && <p>Até <time dateTime={entry.closesAt}>{dateFormat.format(new Date(entry.closesAt))}</time> (Lisboa)</p>}
@@ -63,8 +63,8 @@ function ExpulsionBallot({ entry, busy, onVote }: { entry: Expulsion; busy: bool
   );
 }
 
-export function GroupMembersPanel({ group, actor, client, refreshGroups }: {
-  group: Group; actor: Person; client?: AccountClient; refreshGroups: () => Promise<void>;
+export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeId }: {
+  group: Group; actor: Person; client?: AccountClient; refreshGroups: () => Promise<void>; noticeId?: string;
 }) {
   const [state, setState] = useState<GroupExpulsionsState>();
   const [loadError, setLoadError] = useState(false);
@@ -77,6 +77,7 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups }: {
   const memberCount = group.members.length;
   const open = state?.requests.filter(({ status }) => status === 'open') ?? [];
   const closed = state?.requests.filter(({ status }) => status !== 'open') ?? [];
+  const linkedStatus = state?.requests.find(({ id }) => id === noticeId)?.status;
   const deadline = Math.min(...open.map(({ closesAt }) => closesAt ? Date.parse(closesAt) : Infinity));
   const leaderId = getGroupLeaderId(group);
   const candidates = group.members.filter(({ id }) => id !== actor.id && id !== leaderId &&
@@ -130,6 +131,13 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups }: {
     const timer = window.setTimeout(() => void refresh(), delay + 250);
     return () => window.clearTimeout(timer);
   }, [deadline, refresh]);
+
+  useEffect(() => {
+    if (!noticeId || !linkedStatus) return;
+    const linked = document.getElementById(`expulsion-${noticeId}`);
+    linked?.focus({ preventScroll: true });
+    linked?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, linkedStatus]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return 'Já há uma alteração a ser guardada.';
@@ -209,7 +217,7 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups }: {
       {closed.length > 0 && <section className="gv-list" aria-label="Histórico de expulsões">
         <h3>Histórico de expulsões</h3>
         <dl className="gv-card gv-stat-list">
-          {closed.map((entry) => <div key={entry.id}><dt>{entry.memberName}</dt>
+          {closed.map((entry) => <div key={entry.id} id={`expulsion-${entry.id}`} tabIndex={-1} className="gv-notice-target"><dt>{entry.memberName}</dt>
             <dd>{entry.status === 'expelled' ? 'Expulsão aprovada' : entry.status === 'cancelled' ? 'Votação cancelada' : 'Expulsão rejeitada'}
               {entry.yes !== undefined && <span> · {entry.yes} Sim · {entry.no ?? 0} Não{entry.model === 'presidential' ? ' no Conselho' : ''}</span>}
               {entry.decidedAt && <> · <time dateTime={entry.decidedAt}>{dateFormat.format(new Date(entry.decidedAt))}</time></>}

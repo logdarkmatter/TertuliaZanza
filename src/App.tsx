@@ -112,7 +112,7 @@ function readRoute(): Route {
     const section = eventId ? 'agenda'
       : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
       : area === 'executive/council' ? 'executive-council' : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    const noticeId = section === 'decrees' || section === 'communications' || section === 'zanza-award'
+    const noticeId = section === 'decrees' || section === 'communications' || section === 'zanza-award' || section === 'members'
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
@@ -435,7 +435,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
   const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
   switch (section) {
     case 'members':
-      return <GroupMembersPanel group={props.group} actor={props.actor} client={client} refreshGroups={refreshGroups} />;
+      return <GroupMembersPanel group={props.group} actor={props.actor} client={client} refreshGroups={refreshGroups} noticeId={noticeId} />;
     case 'admissions':
       return <GroupAdmissionsPanel {...props} {...admission} invitation={invitation} />;
     case 'decrees':

@@ -3,6 +3,8 @@
 .gv-heading > svg { flex: 0 0 auto; margin-top: .22rem; color: var(--accent); }
 .gv-heading h2, .gv-card h3, .gv-list > h3 { font-family: var(--display); line-height: 1.15; }
 .gv-heading h2 { font-size: clamp(1.35rem, 3.2vw, 1.75rem); margin-bottom: .28rem; }
+.gv-notice-target { scroll-margin-block: 4.5rem 1rem; }
+.gv-notice-target:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .gv-heading p, .gv-card__heading p, .gv-muted { color: var(--muted); line-height: 1.45; }
 .gv-card {
   min-width: 0;

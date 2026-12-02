@@ -4,7 +4,7 @@ import type { Group } from './domain';
 import type { AccountClient } from './supabase';
 
 export type OfficialNotification = {
-  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner';
+  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'expulsion-open' | 'expulsion-result';
   groupId: string;
   groupName: string;
   contentId: string;
@@ -18,6 +18,8 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   proposal: { label: 'Proposta de decreto para aprovação', section: 'decrees' },
   'zanza-award-open': { label: 'Votação do Zanza de Ouro aberta', section: 'zanza-award' },
   'zanza-award-winner': { label: 'Vencedor do Zanza de Ouro', section: 'zanza-award' },
+  'expulsion-open': { label: 'Votação de expulsão aberta', section: 'members' },
+  'expulsion-result': { label: 'Resultado da votação de expulsão', section: 'members' },
 };
 
 export function getOfficialNotificationLink(notice: OfficialNotification) {
@@ -60,7 +62,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      const { data, error } = await client.rpc('tz_official_notifications').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_expulsions').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && !error && data) setNotices(data);
     } catch {
       // The next refresh can retry without clearing the inbox.
