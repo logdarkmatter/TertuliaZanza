@@ -3,6 +3,8 @@
 .gv-heading > svg { flex: 0 0 auto; margin-top: .22rem; color: var(--accent); }
 .gv-heading h2, .gv-card h3, .gv-list > h3 { font-family: var(--display); line-height: 1.15; }
 .gv-heading h2 { font-size: clamp(1.35rem, 3.2vw, 1.75rem); margin-bottom: .28rem; }
+.gv-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gv-inline-link { color: var(--accent); text-decoration: underline; }
 .gv-notice-target { scroll-margin-block: 4.5rem 1rem; }
 .gv-notice-target:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .gv-heading p, .gv-card__heading p, .gv-muted { color: var(--muted); line-height: 1.45; }
@@ -27,7 +29,7 @@
 .gv-deadline-field { max-width: 25rem; }
 .gv-card__heading .gv-deadline { margin-block: .2rem; color: var(--accent); font-weight: 650; }
 .gv-deadline svg { vertical-align: -.2em; margin-inline-end: .12rem; }
-.gv-field select, .gv-field input, .gv-office-row select {
+.gv-field select, .gv-field input, .gv-field textarea, .gv-office-row select {
   min-width: 0;
   width: 100%;
   min-height: 2.65rem;
@@ -103,7 +105,7 @@
 :root[data-theme='dark'] .gv-card--ballot { background: var(--hover-bg); }
 :root[data-theme='dark'] .gv-tag { background: var(--control-bg); color: var(--muted); }
 :root[data-theme='dark'] .gv-tag--active { background: var(--accent-soft); color: var(--accent); }
-:root[data-theme='dark'] :is(.gv-field select, .gv-field input, .gv-office-row select, .gv-choice) {
+:root[data-theme='dark'] :is(.gv-field select, .gv-field input, .gv-field textarea, .gv-office-row select, .gv-choice) {
   --gv-chevron: var(--muted);
   border-color: var(--control-line);
   background-color: var(--control-bg);

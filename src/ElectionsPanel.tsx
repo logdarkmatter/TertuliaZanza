@@ -149,6 +149,7 @@ function PendingElectionCard({ group, actorId, actions, proposal }: {
     <article className="gv-card gv-card--ballot">
       <div className="gv-card__heading">
         <div className="gv-card__title-row"><h3>{getElectionTitle(proposal)}</h3><span className="gv-tag">A recolher apoios</span></div>
+        {proposal.automatic && <p>Eleição de substituição após uma moção.</p>}
         <p>{supportCount} de {requiredCount} apoios necessários · {memberCount} {memberCount === 1 ? 'membro' : 'membros'}</p>
         <progress className="election-support__progress" aria-label="Apoios necessários para abrir a votação" value={supportCount} max={requiredCount} />
         {proposal.purpose === 'leadership' && <p>Candidatos <strong>{proposal.options.filter((option) => option.personId).map((option) => option.label).join(', ')}</strong></p>}
@@ -159,7 +160,7 @@ function PendingElectionCard({ group, actorId, actions, proposal }: {
       <div className="gv-actions">
         {!hasSupported && <button className="button button--primary" type="button" disabled={saving}
           onClick={() => void change(actions.support)}>Apoiar abertura da votação</button>}
-        {proposal.creatorId === actorId && <button className="button button--quiet" type="button" disabled={saving}
+        {!proposal.automatic && proposal.creatorId === actorId && <button className="button button--quiet" type="button" disabled={saving}
           onClick={() => void change(actions.withdraw)}>Retirar proposta</button>}
       </div>
       {error && <p className="gv-error" role="alert">{error}</p>}
@@ -285,6 +286,7 @@ export function ElectionsPanel({ group, actor, onUpdate, shared }: GroupFeatureP
   return (
     <section className="gv-panel" aria-labelledby="gv-election-title">
       <div className="gv-heading"><Vote size={24} aria-hidden="true" /><div><h2 id="gv-election-title">Eleições</h2><p>A votação abre com o apoio de pelo menos 75% dos membros. Para ser aprovada, uma opção precisa de mais de metade dos votos secretos expressos.</p></div></div>
+      {shared?.data?.nextPresidentialElectionYear && <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {shared.data.nextPresidentialElectionYear}.</p>}
       {shared?.failed && <div className="gv-card"><p role="alert">Não foi possível carregar as eleições.</p>
         <button type="button" className="button button--quiet" onClick={() => void shared.refresh()}>Tentar novamente</button></div>}
       {!ready && !shared?.failed && <p role="status">A carregar as eleições…</p>}

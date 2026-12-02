@@ -29,13 +29,15 @@ export type Election = ElectionQuestion & {
 
 export type ElectionProposal = ElectionQuestion & {
   creatorId: string;
+  automatic?: boolean;
   durationMinutes: number;
   supporterIds: string[];
   supportCount?: number;
   memberCount?: number;
 };
 
-type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'remove-office' | 'delegation' | 'handover';
+type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'remove-office' | 'delegation'
+  | 'handover' | 'confidence-removal' | 'censure-removal';
 
 export type ExecutiveSnapshot = {
   id: string;
@@ -65,7 +67,8 @@ export type ElectionDraft = (
 ) & { durationMinutes?: number };
 
 const electionStatuses: ElectionStatus[] = ['open', 'applied', 'rejected'];
-const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office', 'remove-office', 'delegation', 'handover'];
+const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office',
+  'remove-office', 'delegation', 'handover', 'confidence-removal', 'censure-removal'];
 const minuteInMilliseconds = 60 * 1_000;
 export const defaultElectionDurationInMinutes = 24 * 60;
 
@@ -300,7 +303,8 @@ export function voteInElection(group: Group, actorId: string, electionId: string
 }
 
 function startsNewMandate(change: ExecutiveChange): boolean {
-  return change === 'leadership-election' || change === 'model-election' || change === 'handover';
+  return change === 'leadership-election' || change === 'model-election' || change === 'handover' ||
+    change === 'confidence-removal' || change === 'censure-removal';
 }
 
 function saveExecutiveChange(previous: Group, next: Group, change: ExecutiveChange, now: string): Group {

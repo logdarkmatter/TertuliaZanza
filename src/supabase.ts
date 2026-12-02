@@ -12,6 +12,7 @@ import type { OfficialNotification } from './officialNotifications';
 import type { ZanzaAwardState } from './ZanzaAwardPanel';
 import type { ZanzaCouncilState } from './ZanzaCouncilPanel';
 import type { GroupExpulsionsState } from './GroupMembersPanel';
+import type { GroupMotionsState, MotionKind } from './GroupMotionsPanel';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -52,6 +53,12 @@ type Database = {
       tz_group_expulsions: { Args: GroupIdentifier; Returns: GroupExpulsionsState | null };
       tz_start_group_expulsion: { Args: GroupIdentifier & { p_member_id: string }; Returns: undefined };
       tz_vote_group_expulsion: { Args: GroupIdentifier & { p_expulsion_id: string; p_approved: boolean }; Returns: undefined };
+      tz_group_motions: { Args: GroupIdentifier; Returns: GroupMotionsState };
+      tz_propose_group_motion: { Args: GroupIdentifier & { p_kind: MotionKind; p_office_id: string; p_reason: string }; Returns: undefined };
+      tz_support_group_motion: { Args: GroupIdentifier & { p_motion_id: string }; Returns: undefined };
+      tz_cancel_group_motion: { Args: GroupIdentifier & { p_motion_id: string }; Returns: undefined };
+      tz_open_group_motion: { Args: GroupIdentifier & { p_motion_id: string; p_present_ids: string[]; p_duration_minutes: number }; Returns: undefined };
+      tz_vote_group_motion: { Args: GroupIdentifier & { p_motion_id: string; p_approved: boolean }; Returns: undefined };
       tz_handover_group: { Args: GroupIdentifier & { p_successor_id: string; p_expected_revision: number }; Returns: undefined };
       tz_group_handover_history: { Args: GroupIdentifier; Returns: { startedAt: string; history: ExecutiveSnapshot[] } };
       tz_group_elections: { Args: GroupIdentifier; Returns: SharedElectionState };

@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ElectionDraft, GovernanceState } from './governance';
 import type { AccountClient } from './supabase';
 
-export type SharedElectionState = Pick<GovernanceState, 'electionProposal' | 'elections'> & { executiveRevision: number };
+export type SharedElectionState = Pick<GovernanceState, 'electionProposal' | 'elections'> & {
+  executiveRevision: number;
+  nextPresidentialElectionYear?: number;
+};
 type ActionResult = string | undefined | Promise<string | undefined>;
 export type ElectionActions = {
   propose: (draft: ElectionDraft) => ActionResult;

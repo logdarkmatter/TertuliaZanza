@@ -37,6 +37,8 @@ const historyLabels: Record<ExecutiveSnapshot['change'], string> = {
   'remove-office': 'Remoção de cargo',
   delegation: 'Alteração da delegação',
   handover: 'Passagem do cargo',
+  'confidence-removal': 'Destituição após moção de confiança',
+  'censure-removal': 'Destituição após moção de censura',
 };
 
 function displayDate(value: string) {

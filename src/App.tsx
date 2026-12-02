@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   BookOpen, CalendarDays, Check, ChevronRight, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
-  LockKeyhole, MapPin, Megaphone, Menu, MessagesSquare, Moon, Plus, Search, ShieldCheck, Sun, Trophy, UserRound, Users, Vote, X,
+  LockKeyhole, MapPin, Megaphone, Menu, MessagesSquare, Moon, Plus, Scale, Search, ShieldCheck, Sun, Trophy, UserRound, Users, Vote, X,
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
 import { AccountProfilePage } from './AccountProfilePage';
@@ -17,6 +17,7 @@ import { AdmissionApplicantView, GroupAdmissionsPanel, MyAdmissionRequests } fro
 import { CreateGroupDialog, JoinCodeDialog } from './GroupDialogs';
 import { GroupDetail, GroupInviteCard } from './GroupDetail';
 import { GroupMembersPanel } from './GroupMembersPanel';
+import { GroupMotionsPanel } from './GroupMotionsPanel';
 import type { GroupIdentityChanges } from './GroupDetail';
 import { ElectionSummary } from './ElectionSummary';
 import { ElectionsPanel } from './ElectionsPanel';
@@ -78,6 +79,7 @@ const groupSections = [
   { id: 'constitution', label: 'Constituição', icon: BookOpen },
   { id: 'communications', label: 'Comunicações', icon: Megaphone },
   { id: 'elections', label: 'Eleições', icon: Vote },
+  { id: 'motions', label: 'Moções', icon: Scale },
   { id: 'zanza-award', label: 'Zanza de Ouro', icon: Trophy },
   { id: 'executive', label: 'Executivo', icon: Landmark },
   { id: 'agenda', label: 'Agenda', icon: CalendarDays },
@@ -410,7 +412,7 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
     ? (group.admissionRequests ?? []).filter((request) => request.status === 'pending').length : 0;
   return (
     <nav className="group-tabs" aria-label="Áreas do grupo">
-      {groupSections.map(({ id, label, icon: Icon }) => (
+      {groupSections.filter(({ id }) => id !== 'motions' || group.model === 'presidential').map(({ id, label, icon: Icon }) => (
         <a key={id} href={groupLink(group, id)} aria-current={section === id ||
           (id === 'executive' && (section === 'executive-history' || section === 'executive-council')) ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" />{id === 'communications' ? communicationsLabels[group.model] : label}
@@ -446,6 +448,9 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <>{localNotice}<GroupConstitutionPanel {...props} /></>;
     case 'elections':
       return <ElectionsPanel {...props} shared={sharedElections} />;
+    case 'motions':
+      return <GroupMotionsPanel group={props.group} client={client} refreshGroups={refreshGroups}
+        electionsHref={groupLink(props.group, 'elections')} />;
     case 'zanza-award':
       return <ZanzaAwardPanel group={props.group} client={client} noticeId={noticeId} />;
     case 'executive':
