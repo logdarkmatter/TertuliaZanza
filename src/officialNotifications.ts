@@ -4,7 +4,7 @@ import type { Group } from './domain';
 import type { AccountClient } from './supabase';
 
 export type OfficialNotification = {
-  kind: 'communication' | 'decree' | 'proposal';
+  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner';
   groupId: string;
   groupName: string;
   contentId: string;
@@ -12,18 +12,20 @@ export type OfficialNotification = {
   publishedAt: string;
 };
 
-const labels: Record<OfficialNotification['kind'], string> = {
-  communication: 'Novo comunicado',
-  decree: 'Novo decreto',
-  proposal: 'Proposta de decreto para aprovação',
+const destinations: Record<OfficialNotification['kind'], { label: string; section: string }> = {
+  communication: { label: 'Novo comunicado', section: 'communications' },
+  decree: { label: 'Novo decreto', section: 'decrees' },
+  proposal: { label: 'Proposta de decreto para aprovação', section: 'decrees' },
+  'zanza-award-open': { label: 'Votação do Zanza de Ouro aberta', section: 'zanza-award' },
+  'zanza-award-winner': { label: 'Vencedor do Zanza de Ouro', section: 'zanza-award' },
 };
 
 export function getOfficialNotificationLink(notice: OfficialNotification) {
-  const section = notice.kind === 'communication' ? 'communications' : 'decrees';
+  const { label, section } = destinations[notice.kind];
   return {
     ...notice,
     id: `official:${notice.kind}:${notice.groupId}:${notice.contentId}`,
-    label: labels[notice.kind],
+    label,
     href: `#/groups/${notice.groupId}/${section}?${new URLSearchParams({ notice: notice.contentId })}`,
   };
 }

@@ -32,6 +32,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    12. [20261202007000_allow_officers_to_publish_communications.sql](supabase/migrations/20261202007000_allow_officers_to_publish_communications.sql) allows appointed ministers and councilors to publish official communications.
    13. [20261202008000_add_shared_elections.sql](supabase/migrations/20261202008000_add_shared_elections.sql) adds shared election proposals, secret voting, automatic tallying, and executive history.
    14. [20261202009000_add_zanza_award.sql](supabase/migrations/20261202009000_add_zanza_award.sql) adds the annual Zanza de Ouro award, secret ballots, and award history.
+   15. [20261202010000_add_zanza_award_notifications.sql](supabase/migrations/20261202010000_add_zanza_award_notifications.sql) adds member notifications when a Zanza de Ouro round opens or records a winner.
 
    ```sh
    supabase login

@@ -1,4 +1,6 @@
 .gv-heading > .zanza-award__trophy { color: #966109; }
 .zanza-award__rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .9rem; }
 .zanza-award__rules ul { margin: .55rem 0 0; padding-inline-start: 1.2rem; color: var(--muted); line-height: 1.55; }
+.zanza-award__linked { scroll-margin-block: 4.5rem 1rem; }
+.zanza-award__linked:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 :root[data-theme='dark'] .gv-heading > .zanza-award__trophy { color: #f4ca70; }

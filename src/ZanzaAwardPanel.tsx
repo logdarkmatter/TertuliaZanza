@@ -88,13 +88,14 @@ function AwardBallot({ round, busy, onVote }: { round: AwardRound; busy: boolean
   );
 }
 
-function AwardHistory({ rounds }: { rounds: AwardRound[] }) {
+function AwardHistory({ rounds, noticeId }: { rounds: AwardRound[]; noticeId?: string }) {
   return (
     <section className="gv-list" aria-labelledby="award-history-heading">
       <h3 id="award-history-heading">Histórico do Zanza de Ouro</h3>
       {rounds.length === 0 && <p className="gv-card gv-muted">Ainda não há resultados.</p>}
       {rounds.map((round, index) => (
-        <details key={round.id} className="gv-card gv-card--fold" open={index === 0 || undefined}>
+        <details key={round.id} className="gv-card gv-card--fold zanza-award__linked" id={`award-round-${round.id}`}
+          tabIndex={-1} open={index === 0 || round.id === noticeId || undefined}>
           <summary className="gv-summary">
             <strong>{round.year} · {round.roundNumber}.ª ronda</strong>
             <span>{round.winnerId ? 'Vencedor: ' : ''}{roundResult(round)}</span>
@@ -114,7 +115,7 @@ function AwardHistory({ rounds }: { rounds: AwardRound[] }) {
   );
 }
 
-export function ZanzaAwardPanel({ group, client }: { group: Group; client?: AccountClient }) {
+export function ZanzaAwardPanel({ group, client, noticeId }: { group: Group; client?: AccountClient; noticeId?: string }) {
   const [state, setState] = useState<ZanzaAwardState>();
   const [loadError, setLoadError] = useState(false);
   const [writeError, setWriteError] = useState('');
@@ -127,6 +128,7 @@ export function ZanzaAwardPanel({ group, client }: { group: Group; client?: Acco
   const latest = past.find(({ year }) => year === state?.awardYear);
   const model = state?.model ?? group.model;
   const closesAt = active?.closesAt;
+  const linkedStatus = state?.rounds.find(({ id }) => id === noticeId)?.status;
   const groupId = group.id;
 
   const refresh = useCallback(async () => {
@@ -171,6 +173,13 @@ export function ZanzaAwardPanel({ group, client }: { group: Group; client?: Acco
     const timer = window.setTimeout(() => void refresh(), wait + 250);
     return () => window.clearTimeout(timer);
   }, [closesAt, refresh]);
+
+  useEffect(() => {
+    if (!noticeId || !linkedStatus) return;
+    const entry = document.getElementById(`award-round-${noticeId}`);
+    entry?.focus({ preventScroll: true });
+    entry?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, linkedStatus]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return;
@@ -223,7 +232,8 @@ export function ZanzaAwardPanel({ group, client }: { group: Group; client?: Acco
       </div>}
       {writeError && <p className="gv-error" role="alert">{writeError}</p>}
 
-      {client && state && <article className="gv-card gv-card--ballot">
+      {client && state && <article className="gv-card gv-card--ballot zanza-award__linked"
+        id={active ? `award-round-${active.id}` : undefined} tabIndex={active ? -1 : undefined}>
         <div className="gv-card__heading">
           <h3>Zanza de Ouro {active?.year ?? state.awardYear}</h3>
           {active?.status === 'open' ? <p>{active.roundNumber}.ª ronda em votação. Cada membro elegível tem um voto.</p> :
@@ -259,7 +269,7 @@ export function ZanzaAwardPanel({ group, client }: { group: Group; client?: Acco
           </form>
         )}
       </article>}
-      {state && <AwardHistory rounds={past} />}
+      {state && <AwardHistory rounds={past} noticeId={noticeId} />}
     </section>
   );
 }

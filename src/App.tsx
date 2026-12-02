@@ -109,7 +109,7 @@ function readRoute(): Route {
     const eventId = area?.startsWith('agenda/') ? area.slice('agenda/'.length) : undefined;
     const section = eventId ? 'agenda' : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
       : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    const noticeId = section === 'decrees' || section === 'communications'
+    const noticeId = section === 'decrees' || section === 'communications' || section === 'zanza-award'
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
@@ -438,7 +438,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
     case 'elections':
       return <ElectionsPanel {...props} shared={sharedElections} />;
     case 'zanza-award':
-      return <ZanzaAwardPanel group={props.group} client={client} />;
+      return <ZanzaAwardPanel group={props.group} client={client} noticeId={noticeId} />;
     case 'executive':
     case 'executive-history':
       return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}
