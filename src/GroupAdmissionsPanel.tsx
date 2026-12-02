@@ -213,9 +213,9 @@ export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation, onVot
 
         {resolved.length > 0 && (
           <details className="admission-decisions" open={resolved.some(({ id }) => id === noticeId) || undefined}>
-            <summary><History size={17} aria-hidden="true" /><strong>Pedidos decididos</strong> <span>{resolved.length}</span>
+            <summary><History size={17} aria-hidden="true" /><strong>Pedidos diferidos</strong> <span>{resolved.length}</span>
               <ChevronDown size={17} className="admission-decisions__chevron" aria-hidden="true" /></summary>
-            <ul aria-label="Pedidos decididos">
+            <ul aria-label="Pedidos diferidos">
               {resolved.map((request) => (
                 <li key={request.id} id={`admission-${request.id}`} tabIndex={-1} className="admission-notice-target">
                   <div>

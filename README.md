@@ -51,6 +51,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    31. [20261202026000_share_activity_and_complete_notices.sql](supabase/migrations/20261202026000_share_activity_and_complete_notices.sql) shares event posts and anonymous gossip, enforces the daily limit, and adds missing governance notices.
    32. [20261202027000_add_member_journeys.sql](supabase/migrations/20261202027000_add_member_journeys.sql) adds group member journeys with membership events and executive appointments.
    33. [20261202028000_lock_admission_votes_and_prioritize_requests.sql](supabase/migrations/20261202028000_lock_admission_votes_and_prioritize_requests.sql) locks confirmed admission votes and prioritizes requests requiring action in the notification bell.
+   34. [20261202029000_reconcile_member_appointment_journeys.sql](supabase/migrations/20261202029000_reconcile_member_appointment_journeys.sql) reconstructs verified presidential and minister appointments in member journeys.
 
    ```sh
    supabase login
