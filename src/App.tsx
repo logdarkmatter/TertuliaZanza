@@ -10,7 +10,7 @@ import { useAccountAvatar, useSharedAvatarUrls } from './accountAvatar';
 import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { getEventAgendaPeriod, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
-import { getApplicantRequest, requiresAdmissionApproval } from './admissions';
+import { getAdmissionAction, getApplicantRequest } from './admissions';
 import { AdminPanel } from './AdminPanel';
 import { Brand } from './Brand';
 import { AccountNotifications, GroupActivityPanel } from './GroupActivityPanel';
@@ -410,9 +410,8 @@ function Discover({ groups, actorId, onJoin }: { groups: Group[]; actorId: strin
   );
 }
 
-function GroupTabs({ group, section }: { group: Group; section: GroupSection }) {
-  const pending = requiresAdmissionApproval(group)
-    ? (group.admissionRequests ?? []).filter((request) => request.status === 'pending').length : 0;
+function GroupTabs({ group, section, actorId }: { group: Group; section: GroupSection; actorId: string }) {
+  const pending = (group.admissionRequests ?? []).filter((request) => getAdmissionAction(group, request, actorId)).length;
   return (
     <nav className="group-tabs" aria-label="Áreas do grupo">
       {groupSections.filter(({ id }) => id !== 'motions' || group.model === 'presidential').map(({ id, label, icon: Icon }) => (
@@ -420,7 +419,7 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
           (id === 'members' && section === 'members-expulsions') ||
           (id === 'executive' && (section === 'executive-history' || section === 'executive-council')) ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" />{id === 'communications' ? communicationsLabels[group.model] : label}
-          {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido pendente' : 'pedidos pendentes'}`}>{pending}</span>}
+          {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido à tua espera' : 'pedidos à tua espera'}`}>{pending}</span>}
         </a>
       ))}
     </nav>
@@ -1001,7 +1000,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
                 electionsHref={groupLink(visibleGroup, 'elections')} /> : undefined}
               onSaveIdentity={account ? (changes) => saveSharedIdentity(visibleGroup, changes) : undefined}
               onUpdate={(update, success) => updateGroup(visibleGroup.id, update, success)}
-              navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} /> : executiveAdministrator ? (
+              navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} actorId={actor.id} /> : executiveAdministrator ? (
                 <div><a className="button button--quiet" href="#/admin">Voltar à administração</a></div>
               ) : undefined}>
               {(joined || executiveAdministrator) && route.section !== 'overview' ? (

@@ -54,6 +54,15 @@ export function requiresAdmissionApproval(group: Pick<Group, 'visibility' | 'mod
   return group.visibility === 'private' && group.model !== 'assembly';
 }
 
+export function getAdmissionAction(group: Group, request: AdmissionRequest, actorId: string): 'vote' | 'decide' | undefined {
+  if (!requiresAdmissionApproval(group) || request.status !== 'pending' || request.applicant.id === actorId || !isGroupMember(group, actorId)) return;
+  if (getGroupLeaderId(group) === actorId) {
+    const { yes, required } = getAdmissionProgress(group, request);
+    if (yes >= required) return 'decide';
+  }
+  if (!request.votes[actorId]) return 'vote';
+}
+
 function ensureAdmissionsOpen(group: Group) {
   if (group.archived) throw new Error('Este grupo está encerrado.');
   if (!requiresAdmissionApproval(group)) throw new Error('A entrada neste grupo é direta.');
@@ -94,6 +103,7 @@ export function voteOnAdmission(group: Group, actorId: string, requestId: string
   const request = getPendingRequest(group, requestId);
   if (request.applicant.id === actorId) throw new Error('Não podes votar no teu próprio pedido.');
   if (request.votes[actorId] === response) return group;
+  if (request.votes[actorId]) throw new Error('Já registaste o teu voto. O voto fica fechado após a confirmação.');
 
   const updated = { ...request, votes: { ...request.votes, [actorId]: response } };
   const { no, required } = getAdmissionProgress(group, updated);

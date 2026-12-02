@@ -17,7 +17,7 @@ import type { HostedCalendarActions } from './sharedCalendars';
 import { useSharedSocial } from './sharedSocial';
 import type { SharedSocialActions } from './sharedSocial';
 import type { AccountClient } from './supabase';
-import { getDemoOfficialNotifications, getOfficialNotificationLink, useOfficialNotifications } from './officialNotifications';
+import { getDemoOfficialNotifications, getOfficialNotificationLink, isAdmissionActionNotice, useOfficialNotifications } from './officialNotifications';
 import { PersonAvatar } from './ProfileAvatar';
 import './activity.css';
 
@@ -574,16 +574,21 @@ function ProfileNotifications({ groups, actor, client }: { groups: Group[]; acto
   const [read, setRead] = useState(() => readNoticeIds(storageKey));
   const menu = useRef<HTMLDetailsElement>(null);
   const { notices, refresh } = useOfficialNotifications(client);
-  const groupIds = new Set(groups.map(({ id }) => id));
-  const official = client ? notices.filter((notice) => groupIds.has(notice.groupId) ||
-    notice.kind === 'admission-approved' || notice.kind === 'admission-rejected') : getDemoOfficialNotifications(groups, actor.id);
+  const membershipKey = groups.map(({ id }) => id).sort().join(' ');
+  const official = client ? notices : getDemoOfficialNotifications(groups, actor.id);
+  const attention = (notice: { id: string; kind: string; ownAdmissionResult?: boolean }) => {
+    if (read.has(notice.id)) return 0;
+    return isAdmissionActionNotice(notice.kind) ? 2 : Number(notice.ownAdmissionResult === true);
+  };
   const notifications = [
     ...getNotifications(groups, actor.id).map((notice) => ({
       ...notice, label: notificationLabels[notice.kind], title: notice.eventTitle, href: getGroupEventHref(notice.groupId, notice.eventId),
     })),
     ...official.map(getOfficialNotificationLink),
-  ].sort((first, second) => Date.parse(second.publishedAt) - Date.parse(first.publishedAt));
+  ].sort((first, second) => attention(second) - attention(first) || Date.parse(second.publishedAt) - Date.parse(first.publishedAt));
   const count = notifications.filter((notification) => !read.has(notification.id)).length;
+
+  useEffect(() => { void refresh(); }, [membershipKey, refresh]);
 
   useEffect(() => {
     function dismiss(event: PointerEvent) {
@@ -621,7 +626,18 @@ function ProfileNotifications({ groups, actor, client }: { groups: Group[]; acto
             {notifications.map((notification) => (
               <li key={notification.id}>
                 <a className={read.has(notification.id) ? undefined : 'activity-notices__unread'} href={notification.href}
-                  onClick={() => { markRead([notification.id]); if (menu.current) menu.current.open = false; }}>
+                  onClick={() => {
+                    markRead([notification.id]);
+                    if (menu.current) menu.current.open = false;
+                    if (notification.href === window.location.hash && notification.kind.startsWith('admission-')) {
+                      const id = new URLSearchParams(notification.href.split('?')[1]).get('notice');
+                      const target = document.getElementById(`admission-${id}`);
+                      const details = target?.closest('details');
+                      if (details) details.open = true;
+                      target?.focus({ preventScroll: true });
+                      target?.scrollIntoView({ block: 'nearest' });
+                    }
+                  }}>
                   <strong>{notification.label}</strong>
                   <span>{notification.title} · {notification.groupName}</span>
                   <time dateTime={notification.publishedAt}>{activityTime.format(new Date(notification.publishedAt))}</time>

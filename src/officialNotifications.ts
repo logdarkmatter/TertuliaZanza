@@ -18,6 +18,8 @@ export type OfficialNotification = {
   contentId: string;
   targetId?: string;
   eventId?: string;
+  needsAdmissionVote?: boolean;
+  ownAdmissionResult?: boolean;
   title: string;
   publishedAt: string;
 };
@@ -66,9 +68,14 @@ export function getOfficialNotificationLink(notice: OfficialNotification) {
   return {
     ...notice,
     id: `official:${notice.kind}:${notice.groupId}:${notice.contentId}`,
-    label,
+    label: notice.needsAdmissionVote && (notice.kind === 'admission-president' || notice.kind === 'admission-king')
+      ? 'Pedido de entrada aguarda o teu voto ou decisão' : label,
     href: `${path}?${new URLSearchParams({ notice: notice.targetId ?? notice.contentId })}`,
   };
+}
+
+export function isAdmissionActionNotice(kind: string) {
+  return kind === 'admission-vote' || kind === 'admission-president' || kind === 'admission-king';
 }
 
 export function getDemoOfficialNotifications(groups: Group[], actorId: string): OfficialNotification[] {
@@ -101,7 +108,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      let { data, error } = await client.rpc('tz_official_notifications_with_model_changes').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_admission_inbox').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications_with_model_changes').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && error?.code === 'PGRST202') {
         ({ data, error } = await client.rpc('tz_official_notifications_with_agenda_polls').abortSignal(request.signal));
       }
@@ -140,7 +150,7 @@ export function useOfficialNotifications(client?: AccountClient) {
       if (document.visibilityState === 'visible') void refresh();
     }
     void refresh();
-    const interval = window.setInterval(checkVisible, 60_000);
+    const interval = window.setInterval(checkVisible, 15_000);
     window.addEventListener('focus', checkVisible);
     document.addEventListener('visibilitychange', checkVisible);
     return () => {
