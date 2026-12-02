@@ -5,6 +5,8 @@ const avatarBucket = 'tz-avatars';
 const avatarLimit = 96 * 1024;
 const uploadLimit = 10 * 1024 * 1024;
 const signedUrlLifetime = 60 * 60;
+const sharedUrlLifetime = 10 * 60;
+const emptyAvatarUrls: ReadonlyMap<string, string> = new Map();
 const supportedFormats = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 export const avatarAcceptedFormats = supportedFormats.join(',');
 
@@ -53,6 +55,70 @@ function readDemoAvatar(key: string) {
     const image = window.localStorage.getItem(key);
     if (image && image.length <= avatarLimit * 4 / 3 + 32 && /^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)) return image;
   } catch { /* The demo can still show initials. */ }
+}
+
+export function useSharedAvatarUrls(people: readonly string[], viewerId?: string, client?: AccountClient) {
+  const memberKey = [...new Set(people)].filter((id) => id !== viewerId &&
+    (!client || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))).sort().join(' ');
+  const [directory, setDirectory] = useState<{ key: string; client?: AccountClient; viewerId: string; urls: ReadonlyMap<string, string> }>();
+
+  useEffect(() => {
+    if (!viewerId || !memberKey) return;
+    const members = memberKey.split(' ');
+    if (!client) {
+      function sync() {
+        const urls = new Map<string, string>();
+        for (const id of members) {
+          const url = readDemoAvatar(`tertulia:avatar:demo:${id}`);
+          if (url) urls.set(id, url);
+        }
+        setDirectory({ key: memberKey, viewerId: viewerId!, urls });
+      }
+      sync();
+      window.addEventListener('storage', sync);
+      return () => window.removeEventListener('storage', sync);
+    }
+
+    let active = true;
+    let pending = false;
+    let checkedAt = 0;
+    const bucket = client.storage.from(avatarBucket);
+    async function refresh() {
+      if (pending || Date.now() - checkedAt < 15_000 || document.visibilityState !== 'visible') return;
+      pending = true;
+      try {
+        const urls = new Map<string, string>();
+        const paths = members.map((id) => `${id}/avatar`);
+        for (let index = 0; index < paths.length && active; index += 100) {
+          const response = await bucket.createSignedUrls(paths.slice(index, index + 100), sharedUrlLifetime, { cacheNonce: String(Date.now()) });
+          if (response.error) return;
+          for (const result of response.data ?? []) {
+            if (result.path && result.signedUrl) urls.set(result.path.split('/')[0], result.signedUrl);
+          }
+        }
+        if (active) setDirectory({ key: memberKey, client, viewerId: viewerId!, urls });
+      } catch {
+        // Keep the previous images until the next refresh or the signed URLs expire.
+      } finally {
+        pending = false;
+        checkedAt = Date.now();
+      }
+    }
+    void refresh();
+    const timeout = window.setInterval(() => void refresh(), 120_000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('hashchange', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timeout);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('hashchange', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [client, memberKey, viewerId]);
+
+  return directory?.key === memberKey && directory.client === client && directory.viewerId === viewerId ? directory.urls : emptyAvatarUrls;
 }
 
 export function useAccountAvatar(userId?: string, client?: AccountClient) {

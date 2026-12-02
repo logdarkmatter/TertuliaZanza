@@ -9,7 +9,7 @@ import type { Group } from './domain';
 import { getCover } from './domain';
 import { getNationalityCode } from './nationalities';
 import { incorrectCurrentPasswordMessage } from './passwords';
-import { AvatarImage, AvatarInitials, ProfileAvatarActions } from './ProfileAvatar';
+import { PersonAvatar, ProfileAvatarActions } from './ProfileAvatar';
 import './account.css';
 
 type ProfileSaveResult = string | undefined | { notice: string };
@@ -211,10 +211,7 @@ export function AccountProfilePage({ profile, groups, hasPassword, isDemo = true
   return (
     <div className="account-profile">
       <header className="account-profile__header">
-        <span className="account-profile__avatar" style={{ backgroundColor: profile.color }} aria-hidden="true">
-          <AvatarInitials initials={profile.initials} />
-          <AvatarImage url={avatarUrl} />
-        </span>
+        <PersonAvatar className="account-profile__avatar" person={profile} url={avatarUrl} />
         <div>
           <h1>O meu perfil</h1>
           <p>{profile.name}</p>

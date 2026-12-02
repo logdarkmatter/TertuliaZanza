@@ -39,7 +39,7 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   'admission-king': { label: 'Pedido de entrada aguarda decisão do rei', section: 'admissions' },
   'admission-approved': { label: 'Pedido de entrada aprovado', section: 'admissions' },
   'admission-rejected': { label: 'Pedido de entrada rejeitado', section: 'admissions' },
-  'member-joined': { label: 'Novo membro no grupo', section: 'members' },
+  'member-joined': { label: 'Novo membro no grupo', section: 'overview' },
   'presidential-term-ending': { label: 'Mandato presidencial a terminar', section: 'elections' },
   'presidential-election-open': { label: 'Eleição presidencial aberta', section: 'elections' },
   'presidential-election-result': { label: 'Resultado da eleição presidencial', section: 'elections' },
@@ -52,11 +52,12 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
 
 export function getOfficialNotificationLink(notice: OfficialNotification) {
   const { label, section } = destinations[notice.kind];
+  const path = section === 'overview' ? '' : `/${section}`;
   return {
     ...notice,
     id: `official:${notice.kind}:${notice.groupId}:${notice.contentId}`,
     label,
-    href: `#/groups/${notice.groupId}/${section}?${new URLSearchParams({ notice: notice.targetId ?? notice.contentId })}`,
+    href: `#/groups/${notice.groupId}${path}?${new URLSearchParams({ notice: notice.targetId ?? notice.contentId })}`,
   };
 }
 

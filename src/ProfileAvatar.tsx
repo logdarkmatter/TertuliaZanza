@@ -1,15 +1,30 @@
-import { useRef, useState } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { avatarAcceptedFormats } from './accountAvatar';
+import type { Person } from './domain';
 
-export function AvatarInitials({ initials }: { initials: string }) {
+export const AvatarDirectory = createContext<ReadonlyMap<string, string>>(new Map());
+
+function AvatarInitials({ initials }: { initials: string }) {
   return <span className="avatar-initials" data-compact={Array.from(initials).length > 2 || undefined}>{initials}</span>;
 }
 
-export function AvatarImage({ url }: { url?: string }) {
+function AvatarImage({ url }: { url?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   if (!url || failedUrl === url) return null;
   return <img className="avatar__image" src={url} alt="" onError={() => setFailedUrl(url)} />;
+}
+
+export function PersonAvatar({ person, className = 'avatar', url }: {
+  person: Person; className?: string; url?: string;
+}) {
+  const directory = useContext(AvatarDirectory);
+  return (
+    <span className={`${className} person-avatar`} style={{ backgroundColor: person.color }} aria-hidden="true">
+      <AvatarInitials initials={person.initials} />
+      <AvatarImage url={url ?? directory.get(person.id)} />
+    </span>
+  );
 }
 
 export function ProfileAvatarActions({ url, onSave }: {

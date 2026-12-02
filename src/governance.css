@@ -7,6 +7,7 @@
 .gv-inline-link { color: var(--accent); text-decoration: underline; }
 .gv-notice-target { scroll-margin-block: 4.5rem 1rem; }
 .gv-notice-target:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+.gv-office-holder { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; }
 .gv-heading p, .gv-card__heading p, .gv-muted { color: var(--muted); line-height: 1.45; }
 .gv-card {
   min-width: 0;

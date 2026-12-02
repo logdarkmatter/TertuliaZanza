@@ -14,6 +14,7 @@ type CouncilNominee = {
 type CouncilElection = { id: string; closesAt: string; closedAt?: string; eligible: boolean; nominees: CouncilNominee[] };
 export type ZanzaCouncilState = {
   executiveRevision: number; canNominate: boolean; initialRequiredCount?: number | null;
+  termEndsAt?: string | null;
   seats: CouncilSeat[]; elections: CouncilElection[];
 };
 
@@ -186,7 +187,7 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
       <header className="gv-heading">
         <UsersRound size={23} aria-hidden="true" />
         <div><h3 id="zanza-council-heading">Conselho Zanza</h3>
-          <p>O presidente propõe os titulares dos ministérios. Cada nome vai a voto secreto e precisa de mais votos «Sim» do que «Não». O mandato dos eleitos dura um ano.</p>
+          <p>O presidente propõe os titulares dos ministérios. Cada nome vai a voto secreto e é aprovado se os votos «Sim» forem maioria. Os ministros terminam o mandato na mesma data que o presidente.</p>
         </div>
       </header>
       <details className="gv-card gv-card--fold">
@@ -206,6 +207,8 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
 
       {state && <section className="gv-card" aria-label="Composição do Conselho Zanza">
         <h3>Composição atual</h3>
+        {state.termEndsAt && <p className="gv-muted">{Date.parse(state.termEndsAt) > Date.now() ? 'Fim do mandato em ' : 'Mandato terminado em '}
+          <time dateTime={state.termEndsAt}>{dateFormat.format(new Date(state.termEndsAt))}</time> (Lisboa).</p>}
         {state.seats.length === 0 ? <p className="gv-muted">Adiciona os ministérios em Gestão do executivo.</p> :
           <dl className="gv-stat-list">
             {state.seats.map((seat) => (

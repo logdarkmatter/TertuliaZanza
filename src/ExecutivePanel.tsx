@@ -10,7 +10,7 @@ import { GroupConfirmationDialog } from './GroupDialogs';
 import { GroupTermSettings } from './GroupTermSettings';
 import { ZanzaCouncilPanel } from './ZanzaCouncilPanel';
 import type { AccountClient } from './supabase';
-import { AvatarInitials } from './ProfileAvatar';
+import { PersonAvatar } from './ProfileAvatar';
 import './executive.css';
 
 type ExecutivePanelProps = GroupFeatureProps & {
@@ -44,6 +44,7 @@ const historyLabels: Record<ExecutiveSnapshot['change'], string> = {
   handover: 'Passagem do cargo',
   'confidence-removal': 'Destituição após moção de confiança',
   'censure-removal': 'Destituição após moção de censura',
+  'council-term-ended': 'Fim do mandato do Conselho',
 };
 
 function displayDate(value: string) {
@@ -88,7 +89,7 @@ function ChartBranch({ group, node, depth }: { group: Group; node: OfficeBranch;
   return (
     <li className="tz-org__branch">
       <div className={`tz-org__node${leader ? ' tz-org__node--leader' : ''}`}>
-        {person ? <span className="avatar" style={{ backgroundColor: person.color }} aria-hidden="true"><AvatarInitials initials={person.initials} /></span> : null}
+        {person && <PersonAvatar person={person} />}
         <div>
           <strong>{role.title}</strong>
           <span>{memberName(group, role.personId)}</span>
@@ -335,6 +336,7 @@ function GovernmentRecord({ group, snapshots }: { group: Group; snapshots: Execu
       <div className="tz-executive__card-header">
         <div>
           <h4>{title}</h4>
+          {last.change === 'council-term-ended' && <p>{historyLabels[last.change]}</p>}
           <p>{first.startedAt ? <><time dateTime={first.startedAt}>{displayDate(first.startedAt)}</time> – </> : 'Até '}<time dateTime={last.endedAt}>{displayDate(last.endedAt)}</time></p>
         </div>
         <div className="tz-executive__badges">

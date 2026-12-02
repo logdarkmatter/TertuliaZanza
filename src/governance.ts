@@ -39,7 +39,7 @@ export type ElectionProposal = ElectionQuestion & {
 };
 
 type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'remove-office' | 'delegation'
-  | 'handover' | 'confidence-removal' | 'censure-removal';
+  | 'handover' | 'confidence-removal' | 'censure-removal' | 'council-term-ended';
 
 export type ExecutiveSnapshot = {
   id: string;
@@ -70,7 +70,7 @@ export type ElectionDraft = (
 
 const electionStatuses: ElectionStatus[] = ['open', 'applied', 'rejected'];
 const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office',
-  'remove-office', 'delegation', 'handover', 'confidence-removal', 'censure-removal'];
+  'remove-office', 'delegation', 'handover', 'confidence-removal', 'censure-removal', 'council-term-ended'];
 const minuteInMilliseconds = 60 * 1_000;
 export const defaultElectionDurationInMinutes = 24 * 60;
 

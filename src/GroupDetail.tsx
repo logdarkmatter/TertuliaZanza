@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CalendarDays, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
 import { getGroupEvents, getLisbonDate } from './activity';
@@ -7,7 +7,7 @@ import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { GroupAnthem } from './GroupAnthem';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
 import type { AccountClient } from './supabase';
-import { AvatarInitials } from './ProfileAvatar';
+import { PersonAvatar } from './ProfileAvatar';
 import './detail.css';
 
 type GroupDetailProps = {
@@ -16,6 +16,7 @@ type GroupDetailProps = {
   actor: Person;
   navigation?: ReactNode;
   overviewActions?: ReactNode;
+  noticeId?: string;
   children?: ReactNode;
   onJoin?: () => void;
   onUpdate?: GroupFeatureProps['onUpdate'];
@@ -25,15 +26,21 @@ type GroupDetailProps = {
   client?: AccountClient;
 };
 
-export function GroupMemberList({ members, actorId, noticeId }: { members: Person[]; actorId: string; noticeId?: string }) {
+function GroupMemberList({ members, actorId, noticeId }: { members: Person[]; actorId: string; noticeId?: string }) {
+  const linkedId = members.find(({ id }) => id === noticeId)?.id;
+  useEffect(() => {
+    if (!linkedId) return;
+    const linked = document.getElementById(`group-member-${linkedId}`);
+    linked?.focus({ preventScroll: true });
+    linked?.scrollIntoView({ block: 'nearest' });
+  }, [linkedId]);
+
   return (
     <ul className="group-detail__people">
       {members.map((member) => (
         <li key={member.id} id={member.id === noticeId ? `group-member-${member.id}` : undefined}
           className={member.id === noticeId ? 'gv-notice-target' : undefined} tabIndex={member.id === noticeId ? -1 : undefined}>
-          <span className="group-detail__avatar" style={{ backgroundColor: member.color }} aria-hidden="true">
-            <AvatarInitials initials={member.initials} />
-          </span>
+          <PersonAvatar className="group-detail__avatar" person={member} />
           <span>{member.name} {member.id === actorId && <small>(tu)</small>}</span>
         </li>
       ))}
@@ -41,7 +48,7 @@ export function GroupMemberList({ members, actorId, noticeId }: { members: Perso
   );
 }
 
-function GroupMembers({ group, actorId }: { group: Group; actorId: string }) {
+function GroupMembers({ group, actorId, noticeId }: { group: Group; actorId: string; noticeId?: string }) {
   return (
     <section className="group-detail__card" aria-labelledby="group-members-title">
       <div className="group-detail__card-heading">
@@ -49,7 +56,7 @@ function GroupMembers({ group, actorId }: { group: Group; actorId: string }) {
         <h2 id="group-members-title">Membros</h2>
         <span className="group-detail__count">{group.members.length}</span>
       </div>
-      <GroupMemberList members={group.members} actorId={actorId} />
+      <GroupMemberList members={group.members} actorId={actorId} noticeId={noticeId} />
     </section>
   );
 }
@@ -263,7 +270,7 @@ function LeaveGroupAction({ group, onLeave }: { group: Group; onLeave: NonNullab
   );
 }
 
-export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup, client }: GroupDetailProps) {
+export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup, client, noticeId }: GroupDetailProps) {
   const privateGroup = group.visibility === 'private';
   const VisibilityIcon = privateGroup ? LockKeyhole : Globe2;
   const nextEvent = joined && !children ? getGroupEvents(group).find((event) => event.date >= getLisbonDate()) : undefined;
@@ -305,7 +312,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
           <GroupIdentitySection key={`identity:${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} client={client} />
 
           <div className="group-detail__grid">
-            <GroupMembers group={group} actorId={actor.id} />
+            <GroupMembers group={group} actorId={actor.id} noticeId={noticeId} />
             <GroupGovernment group={group} />
           </div>
 

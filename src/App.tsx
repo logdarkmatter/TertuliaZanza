@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   BookOpen, CalendarDays, Check, ChevronRight, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
 import { AccountProfilePage } from './AccountProfilePage';
-import { useAccountAvatar } from './accountAvatar';
+import { useAccountAvatar, useSharedAvatarUrls } from './accountAvatar';
 import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { getEventAgendaPeriod, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
@@ -24,7 +24,7 @@ import { ElectionsPanel } from './ElectionsPanel';
 import { ExecutivePanel } from './ExecutivePanel';
 import { GroupConstitutionPanel } from './GroupConstitutionPanel';
 import { GroupOfficialPanel } from './GroupOfficialPanel';
-import { AvatarImage, AvatarInitials } from './ProfileAvatar';
+import { AvatarDirectory, PersonAvatar } from './ProfileAvatar';
 import { nominationError, PresidentialDrafts, PresidentialInvitation } from './PresidentialNominations';
 import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
 import type { Decree, RuleVersion } from './rules';
@@ -73,17 +73,17 @@ const navigation = [
 
 const groupSections = [
   { id: 'overview', label: 'Visão geral', icon: LayoutGrid },
+  { id: 'constitution', label: 'Constituição', icon: BookOpen },
   { id: 'members', label: 'Membros', icon: Users },
   { id: 'admissions', label: 'Convites', icon: KeyRound },
-  { id: 'decrees', label: 'Decretos', icon: FileText },
-  { id: 'constitution', label: 'Constituição', icon: BookOpen },
-  { id: 'communications', label: 'Comunicações', icon: Megaphone },
+  { id: 'executive', label: 'Executivo', icon: Landmark },
   { id: 'elections', label: 'Eleições', icon: Vote },
   { id: 'motions', label: 'Moções', icon: Scale },
-  { id: 'zanza-award', label: 'Zanza de Ouro', icon: Trophy },
-  { id: 'executive', label: 'Executivo', icon: Landmark },
+  { id: 'decrees', label: 'Decretos', icon: FileText },
+  { id: 'communications', label: 'Comunicações', icon: Megaphone },
   { id: 'agenda', label: 'Agenda', icon: CalendarDays },
   { id: 'gossip', label: 'Gossip', icon: MessagesSquare },
+  { id: 'zanza-award', label: 'Zanza de Ouro', icon: Trophy },
 ] as const;
 type GroupSection = (typeof groupSections)[number]['id'] | 'executive-history' | 'executive-council';
 const communicationsLabels: Record<Group['model'], string> = {
@@ -114,7 +114,7 @@ function readRoute(): Route {
     const section = eventId ? 'agenda'
       : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
       : area === 'executive/council' ? 'executive-council' : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    const noticeId = ['admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions', 'elections', 'executive-council'].includes(section)
+    const noticeId = ['overview', 'admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions', 'elections', 'executive-council'].includes(section)
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
@@ -174,12 +174,7 @@ function sharedWriteError(error: SharedWriteError | null, fallback: string) {
 }
 
 function Avatar({ person, size = 'small', url }: { person: Person; size?: 'small' | 'profile'; url?: string }) {
-  return (
-    <span className={`avatar avatar--${size}`} style={{ backgroundColor: person.color }} aria-hidden="true">
-      <AvatarInitials initials={person.initials} />
-      <AvatarImage url={url} />
-    </span>
-  );
+  return <PersonAvatar person={person} className={`avatar avatar--${size}`} url={url} />;
 }
 
 function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProfileChange, administrator, isHosted, avatarUrl }: {
@@ -575,6 +570,17 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     useLegacyDemoTheme: !account && activeActor?.id === currentUser.id,
   });
   const { avatarUrl, saveAvatar } = useAccountAvatar(activeActor?.id, account?.client);
+  const viewerId = activeActor?.id;
+  const avatarSubjects = viewerId ? [
+    ...people.map(({ id }) => id),
+    ...state.groups.flatMap((group) => group.archived || !isGroupMember(group, viewerId)
+      ? [] : group.admissionRequests?.map(({ applicant }) => applicant.id) ?? []),
+  ] : [];
+  const sharedAvatars = useSharedAvatarUrls(avatarSubjects, viewerId, account?.client);
+  const avatarDirectory = useMemo(() => {
+    if (!viewerId || !avatarUrl) return sharedAvatars;
+    return new Map(sharedAvatars).set(viewerId, avatarUrl);
+  }, [sharedAvatars, viewerId, avatarUrl]);
   const demoShortcutAvailable = !hasAccountPassword(demoState, currentUser.id);
   const accessMode = !account && (route.page === 'login' || route.page === 'register') ? route.page : undefined;
   const nextAfterAccess = !activeActor || accessMode ? destinationAfterAccess(route) : undefined;
@@ -917,7 +923,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   }
 
   return (
-    <div className="app-shell">
+    <AvatarDirectory.Provider value={avatarDirectory}><div className="app-shell">
       <a href="#content" className="skip-link" onClick={(event) => {
         event.preventDefault();
         document.getElementById('content')?.focus();
@@ -978,6 +984,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
               onRefresh={account ? refresh : undefined} noticeId={admissionNoticeId} />
           ) : visibleGroup ? (
             <GroupDetail group={visibleGroup} joined={joined} actor={actor} client={account?.client}
+              noticeId={route.section === 'overview' ? route.noticeId : undefined}
               onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
               onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id, administrator) ? () => closeCurrentGroup(visibleGroup) : undefined}
               onLeaveGroup={joined && getGroupLeaderId(visibleGroup) !== actor.id ? () => leaveCurrentGroup(visibleGroup) : undefined}
@@ -1020,7 +1027,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
       {(dialog === 'join' || route.page === 'join') && <JoinCodeDialog key={route.page === 'join' ? `invite:${route.code}` : 'manual-join'}
         initialCode={route.page === 'join' ? route.code : undefined} onClose={closeJoin} onSubmit={submitCode} isHosted={!!account} />}
       {toast && <div className={`toast${toast.error ? ' toast--error' : ''}`} role="status">{toast.error ? null : <Check size={17} />}{toast.text}</div>}
-    </div>
+    </div></AvatarDirectory.Provider>
   );
 }
 
