@@ -277,9 +277,17 @@ function GroupExpulsionsPanel({ group, actor, client, refreshGroups, noticeId }:
 export function GroupMembersPanel({ section, membersHref, expulsionsHref, ...props }: MemberPanelProps & {
   section: 'directory' | 'expulsions'; membersHref: string; expulsionsHref: string;
 }) {
+  const panel = useRef<HTMLElement>(null);
   const linkedMember = props.group.members.some(({ id }) => id === props.noticeId);
   const showExpulsions = section === 'expulsions' || Boolean(props.noticeId && !linkedMember);
-  return <section className="members-panel" aria-labelledby="group-members-heading">
+
+  useEffect(() => {
+    if (!props.noticeId && window.matchMedia('(max-width: 580px)').matches) {
+      panel.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [props.noticeId, section]);
+
+  return <section className="members-panel" ref={panel} aria-labelledby="group-members-heading">
     <header className="gv-heading"><Users size={24} aria-hidden="true" /><h2 id="group-members-heading">Membros</h2></header>
     <nav className="members-panel__tabs" aria-label="Secções de membros">
       <a href={membersHref} aria-current={showExpulsions ? undefined : 'page'}><Users size={16} aria-hidden="true" /> Diretório</a>
