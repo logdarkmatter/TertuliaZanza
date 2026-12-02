@@ -31,6 +31,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    11. [20261202006000_add_official_notifications.sql](supabase/migrations/20261202006000_add_official_notifications.sql) adds in-app notices for new publications and pending decree proposals.
    12. [20261202007000_allow_officers_to_publish_communications.sql](supabase/migrations/20261202007000_allow_officers_to_publish_communications.sql) allows appointed ministers and councilors to publish official communications.
    13. [20261202008000_add_shared_elections.sql](supabase/migrations/20261202008000_add_shared_elections.sql) adds shared election proposals, secret voting, automatic tallying, and executive history.
+   14. [20261202009000_add_zanza_award.sql](supabase/migrations/20261202009000_add_zanza_award.sql) adds the annual Zanza de Ouro award, secret ballots, and award history.
 
    ```sh
    supabase login
@@ -106,6 +107,7 @@ New passwords in the app require at least eight characters with uppercase and lo
 - Decrees and communications are shared with members. Decree proposals can be read by their author and the group's leadership. Decrees previously saved only in the browser can still be consulted there. The constitution entered during group creation is shared with members. Groups from earlier browser-only versions stay in their original browser storage.
 - The notification bell links members to new communications and first publications of decrees. Pending proposal alerts follow the current leader and acting leader and disappear once the proposal is decided.
 - In **Eleições**, members can propose a new officeholder or governance model. The proposer counts as one endorsement. Once at least 75% of current members endorse a proposal, the electorate is fixed and its voting period begins. Each eligible member can vote once. The database stores participation receipts separately from aggregate option counts and serves those counts only after the deadline. The winning option needs more than half of the votes cast. An approved result updates the group and records the outgoing government. The migration schedules tallying every minute on Supabase Cron. Opening the elections page also settles overdue elections. [Supabase Cron](https://supabase.com/docs/guides/cron)
+- In **Zanza de Ouro**, groups vote for the previous completed calendar year in Lisbon. The sitting president or king opens voting directly. In an assembly, at least 51% of current members must endorse opening. The electorate is set when voting opens. Votes are secret, totals are shown after the deadline, and the member with the most votes wins. A tie allows a runoff among the tied candidates who are still members. Winner and round history stay attached to the group by year.
 - Group anthems accept audio or MP4. Hosted MP4 uploads use a private Storage bucket and support up to 25 MB per video. The editor keeps the 1.5 MB combined limit for inline images and audio. The project-wide Storage limit must allow the MP4 bucket size. [Supabase Storage limits](https://supabase.com/docs/guides/storage/uploads/file-limits)
 
 ### Assign a platform administrator

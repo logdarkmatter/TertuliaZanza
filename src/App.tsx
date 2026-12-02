@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   BookOpen, CalendarDays, Check, ChevronRight, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
-  LockKeyhole, MapPin, Megaphone, Menu, MessagesSquare, Moon, Plus, Search, ShieldCheck, Sun, UserRound, Users, Vote, X,
+  LockKeyhole, MapPin, Megaphone, Menu, MessagesSquare, Moon, Plus, Search, ShieldCheck, Sun, Trophy, UserRound, Users, Vote, X,
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
 import { AccountProfilePage } from './AccountProfilePage';
@@ -43,6 +43,7 @@ import type { AccountClient, SharedGroupJoin } from './supabase';
 import { AccountStatus, SupabaseAccess } from './SupabaseAccess';
 import type { SignedInAccount } from './SupabaseAccess';
 import { useAccountTheme } from './theme';
+import { ZanzaAwardPanel } from './ZanzaAwardPanel';
 
 type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'profile' | 'drafts';
 type AccessMode = 'login' | 'register';
@@ -75,6 +76,7 @@ const groupSections = [
   { id: 'constitution', label: 'Constituição', icon: BookOpen },
   { id: 'communications', label: 'Comunicações', icon: Megaphone },
   { id: 'elections', label: 'Eleições', icon: Vote },
+  { id: 'zanza-award', label: 'Zanza de Ouro', icon: Trophy },
   { id: 'executive', label: 'Executivo', icon: Landmark },
   { id: 'agenda', label: 'Agenda', icon: CalendarDays },
   { id: 'gossip', label: 'Gossip', icon: MessagesSquare },
@@ -435,6 +437,8 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <>{localNotice}<GroupConstitutionPanel {...props} /></>;
     case 'elections':
       return <ElectionsPanel {...props} shared={sharedElections} />;
+    case 'zanza-award':
+      return <ZanzaAwardPanel group={props.group} client={client} />;
     case 'executive':
     case 'executive-history':
       return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}

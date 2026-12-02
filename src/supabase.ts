@@ -9,6 +9,7 @@ import type { ElectionDraft, ExecutiveSnapshot } from './governance';
 import type { SharedElectionState } from './sharedElections';
 import type { OfficialContent } from './officialContent';
 import type { OfficialNotification } from './officialNotifications';
+import type { ZanzaAwardState } from './ZanzaAwardPanel';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -53,6 +54,11 @@ type Database = {
       tz_support_election: { Args: GroupIdentifier & { p_election_id: string }; Returns: undefined };
       tz_withdraw_election: { Args: GroupIdentifier & { p_election_id: string }; Returns: undefined };
       tz_vote_in_election: { Args: GroupIdentifier & { p_election_id: string; p_option_id: string }; Returns: undefined };
+      tz_group_zanza_awards: { Args: GroupIdentifier; Returns: ZanzaAwardState };
+      tz_start_zanza_award: { Args: GroupIdentifier & { p_year: number; p_duration_minutes: number }; Returns: undefined };
+      tz_support_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
+      tz_withdraw_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
+      tz_vote_zanza_award: { Args: GroupIdentifier & { p_round_id: string; p_candidate_id: string }; Returns: undefined };
       tz_shared_calendars: { Args: Record<never, never>; Returns: Record<string, SharedCalendar> };
       tz_save_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_input: EventInput; p_create: boolean }; Returns: undefined };
       tz_respond_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_response: EventResponse }; Returns: undefined };
