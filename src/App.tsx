@@ -130,7 +130,7 @@ function readRoute(): Route {
       : area === 'executive/council' ? 'executive-council' : area === 'members/expulsions' ? 'members-expulsions'
         : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
     const params = new URLSearchParams(query);
-    const noticeId = ['overview', 'agenda', 'admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'members-expulsions', 'motions', 'elections', 'executive-council'].includes(section)
+    const noticeId = ['overview', 'agenda', 'admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'members-expulsions', 'motions', 'elections', 'executive-council', 'executive-history'].includes(section)
       ? params.get('notice') ?? undefined : undefined;
     const agendaView = section === 'agenda' && !eventId && (params.get('view') === 'polls' || noticeId) ? 'polls' : undefined;
     const view = params.get('view');

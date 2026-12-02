@@ -42,6 +42,10 @@ const faq = [
         answer: 'Uma proposta de eleição para titular ou para mudar o modelo precisa do apoio de pelo menos 75% dos membros para abrir. O voto é anónimo, pode ser feito à distância e os resultados só aparecem no fim. Nas eleições regulares, o prazo do mandato depende da duração de 1 a 12 meses definida pelo grupo.',
       },
       {
+        title: 'Como se escolhe a alcunha do presidente cessante?',
+        answer: 'Quando termina o mandato e a eleição confirma o sucessor, os membros elegíveis sem cargo no executivo têm três dias para sugerir uma alcunha e dois para votar em segredo. A alcunha mais votada fica no Histórico do Executivo e no percurso do antigo presidente. Em caso de empate, o mandato fica sem alcunha.',
+      },
+      {
         title: 'Qual é a diferença entre a Constituição e os decretos?',
         answer: 'A Constituição reúne as regras do grupo. Alterá-la exige uma votação anónima com aprovação de dois terços dos membros, e cada versão aprovada fica no histórico. Os decretos tratam de decisões específicas. Nos grupos com titular, ministros ou conselheiros podem propor decretos para aprovação.',
       },

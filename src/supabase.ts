@@ -13,6 +13,7 @@ import type { ZanzaAwardState } from './ZanzaAwardPanel';
 import type { ZanzaCouncilState } from './ZanzaCouncilPanel';
 import type { GroupExpulsionsState } from './GroupMembersPanel';
 import type { GroupMemberJourneys } from './GroupMemberDirectory';
+import type { PresidentialNicknameRound } from './PresidentialNickname';
 import type { GroupMotionsState, MotionKind } from './GroupMotionsPanel';
 import type { ConstitutionState } from './GroupConstitutionPanel';
 import type { AgendaPollsState } from './AgendaPollsPanel';
@@ -78,6 +79,13 @@ type Database = {
       tz_vote_group_motion: { Args: GroupIdentifier & { p_motion_id: string; p_approved: boolean }; Returns: undefined };
       tz_handover_group: { Args: GroupIdentifier & { p_successor_id: string; p_expected_revision: number }; Returns: undefined };
       tz_group_handover_history: { Args: GroupIdentifier; Returns: { startedAt: string; history: ExecutiveSnapshot[] } };
+      tz_group_presidential_nicknames: { Args: GroupIdentifier; Returns: PresidentialNicknameRound[] };
+      tz_propose_presidential_nickname: {
+        Args: GroupIdentifier & { p_handover_id: string; p_nickname: string }; Returns: undefined;
+      };
+      tz_vote_presidential_nickname: {
+        Args: GroupIdentifier & { p_handover_id: string; p_option_id: string }; Returns: undefined;
+      };
       tz_group_elections: { Args: GroupIdentifier; Returns: SharedElectionState };
       tz_update_group_term_months: { Args: GroupIdentifier & { p_term_months: number }; Returns: undefined };
       tz_propose_election: { Args: GroupIdentifier & { p_draft: ElectionDraft }; Returns: undefined };
@@ -119,6 +127,7 @@ type Database = {
       tz_official_notifications_with_agenda_polls: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_model_changes: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_admission_inbox: { Args: Record<never, never>; Returns: OfficialNotification[] };
+      tz_official_notifications_with_presidential_nicknames: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowRight, ChevronDown, History, Landmark, Network, Plus, Trash2, Users } from 'lucide-react';
+import { ArrowRight, ChevronDown, History, Landmark, Network, Plus, Tag, Trash2, Users } from 'lucide-react';
 import { canAppointActingLeader, canEditExecutive, formatGroupTermMonths, formatModel, getGroupLeaderId, getGroupOfficeLimitMessage,
   isGroupMember, isPlatformAdmin, maximumGroupOffices, maximumGroupTermMonths } from './domain';
 import type { Group, GroupFeatureProps, Model, Role } from './domain';
@@ -12,6 +12,8 @@ import { ZanzaCouncilPanel } from './ZanzaCouncilPanel';
 import type { AccountClient } from './supabase';
 import { PersonAvatar } from './ProfileAvatar';
 import { profileInitials } from './accounts';
+import { PresidentialNickname, usePresidentialNicknames } from './PresidentialNickname';
+import type { PresidentialNicknameRound } from './PresidentialNickname';
 import './executive.css';
 
 type ExecutivePanelProps = GroupFeatureProps & {
@@ -364,20 +366,41 @@ function groupAtSnapshot(group: Group, snapshot: ExecutiveSnapshot): Group {
   };
 }
 
-function GovernmentRecord({ group, snapshots, current = false }: { group: Group; snapshots: ExecutiveSnapshot[]; current?: boolean }) {
+function GovernmentRecord({ group, snapshots, current = false, client, round, refreshNicknames, linked }: {
+  group: Group;
+  snapshots: ExecutiveSnapshot[];
+  current?: boolean;
+  client?: AccountClient;
+  round?: PresidentialNicknameRound;
+  refreshNicknames?: () => Promise<void>;
+  linked?: boolean;
+}) {
   const [last, ...earlier] = snapshots;
   const first = snapshots.at(-1)!;
   const start = first.startedAt && Date.parse(first.startedAt) <= Date.parse(last.endedAt) ? first.startedAt : undefined;
   const leader = last.roles.find(isLeadershipRole);
   const historicalGroup = groupAtSnapshot(group, last);
   const title = last.model === 'assembly' ? 'Assembleia do grupo' : leader?.personId ? `Governo de ${memberName(historicalGroup, leader.personId)}` : 'Governo anterior';
+  const record = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (!linked || !round || !record.current) return;
+    record.current.open = true;
+    record.current.focus({ preventScroll: true });
+    record.current.scrollIntoView({ block: 'nearest' });
+  }, [linked, round?.handoverId]);
 
   return (
-    <details className="tz-executive__card tz-executive__fold tz-executive__mandate">
+    <details ref={record} className="tz-executive__card tz-executive__fold tz-executive__mandate gv-notice-target"
+      tabIndex={-1} id={`government-${last.id}`}>
       <summary className="tz-executive__summary">
         <span className="tz-executive__summary-copy">
           <strong>{title}</strong>
           <small>{start ? <><time dateTime={start}>{displayDate(start)}</time> – </> : 'Até '}<time dateTime={last.endedAt}>{displayDate(last.endedAt)}</time></small>
+          {round?.winner && <span className="tz-executive__nickname"><Tag size={14} aria-hidden="true" /> «{round.winner}»</span>}
+          {round && round.phase !== 'closed' && <span className="tz-executive__nickname"><Tag size={14} aria-hidden="true" />
+            {round.phase === 'nominations' ? 'Alcunha · A receber propostas' : 'Alcunha · Em votação'}
+          </span>}
         </span>
         <span className="tz-executive__badges">
           {last.sample && <span className="tz-executive__sample">Demonstração</span>}
@@ -386,6 +409,7 @@ function GovernmentRecord({ group, snapshots, current = false }: { group: Group;
         <ChevronDown size={18} aria-hidden="true" />
       </summary>
       <div className="tz-executive__fold-body">
+        {client && round && refreshNicknames && <PresidentialNickname groupId={group.id} client={client} round={round} onRefresh={refreshNicknames} />}
         <div>
           <h4>{current ? 'Última composição anterior' : 'Composição no fim do mandato'}</h4>
           <p className="tz-executive__muted">{historyLabels[last.change]}</p>
@@ -410,7 +434,9 @@ function GovernmentRecord({ group, snapshots, current = false }: { group: Group;
   );
 }
 
-function ExecutiveHistory({ group }: { group: Group }) {
+function ExecutiveHistory({ group, client, rounds, refreshNicknames, noticeId }: {
+  group: Group; client?: AccountClient; rounds: PresidentialNicknameRound[]; refreshNicknames: () => Promise<void>; noticeId?: string;
+}) {
   const { mandateId, history } = getGovernanceState(group);
   const governments = groupCompositions(history);
   const current = governments.find(([snapshot]) => snapshot.mandateId && snapshot.mandateId === mandateId);
@@ -419,7 +445,9 @@ function ExecutiveHistory({ group }: { group: Group }) {
     <div className="tz-executive__stack">
       <section className="tz-executive__stack" aria-labelledby="tz-executive-history">
         <h3 id="tz-executive-history"><History size={21} aria-hidden="true" /> Governos anteriores</h3>
-        {previous.length ? previous.map((snapshots) => <GovernmentRecord key={snapshots[0].id} group={group} snapshots={snapshots} />)
+        {previous.length ? previous.map((snapshots) => <GovernmentRecord key={snapshots[0].id} group={group} snapshots={snapshots}
+          client={client} round={rounds.find(({ handoverId }) => handoverId === snapshots[0].id)}
+          refreshNicknames={refreshNicknames} linked={noticeId === snapshots[0].id} />)
           : <p className="tz-executive__card tz-executive__muted">O primeiro governo anterior aparece aqui depois de uma mudança de mandato.</p>}
       </section>
       {current && (
@@ -439,6 +467,9 @@ export function ExecutivePanel({ section, managementHref, historyHref, councilHr
   const [historyAttempt, setHistoryAttempt] = useState(0);
   const groupId = group.id;
   const revision = group.executiveRevision;
+  const isMember = isGroupMember(group, actor.id);
+  const nicknames = usePresidentialNicknames(client, groupId, revision, section !== 'council' && (isMember || administrator));
+  const openNickname = nicknames.rounds.find(({ phase, canParticipate }) => phase !== 'closed' && canParticipate);
   useEffect(() => {
     if (!client || section === 'council') return;
     const request = new AbortController();
@@ -468,12 +499,21 @@ export function ExecutivePanel({ section, managementHref, historyHref, councilHr
         {showCouncilTab && <a href={councilHref} aria-current={section === 'council' ? 'page' : undefined}><Users size={17} aria-hidden="true" /> Conselho Zanza</a>}
         <a href={historyHref} aria-current={section === 'history' ? 'page' : undefined}><History size={17} aria-hidden="true" /> Histórico</a>
       </nav>
+      {section === 'management' && openNickname && <a className="tz-executive__inline-link"
+        href={`${historyHref}?${new URLSearchParams({ notice: openNickname.handoverId })}`}>
+        <Tag size={17} aria-hidden="true" /> Alcunha do mandato anterior <ArrowRight size={16} aria-hidden="true" />
+      </a>}
+      {section === 'history' && nicknames.failed && <div className="tz-executive__card">
+        <p className="tz-executive__error" role="alert">Não foi possível carregar as alcunhas dos mandatos.</p>
+        <button type="button" className="button button--quiet" onClick={() => void nicknames.refresh()}>Tentar novamente</button>
+      </div>}
       {section === 'history'
         ? historyError ? <div className="tz-executive__card"><p className="tz-executive__error" role="alert">Não foi possível carregar o histórico.</p>
             <button type="button" className="button button--quiet" onClick={() => { setHistoryError(false); setHistoryAttempt((attempt) => attempt + 1); }}>
               Tentar novamente
             </button></div>
-          : client && !history ? <p role="status">A carregar o histórico…</p> : <ExecutiveHistory group={currentGroup} />
+          : client && !history ? <p role="status">A carregar o histórico…</p> : <ExecutiveHistory group={currentGroup}
+            client={client} rounds={nicknames.rounds} refreshNicknames={nicknames.refresh} noticeId={noticeId} />
         : section === 'council'
           ? showCouncilTab ? <ZanzaCouncilPanel group={group} client={client} onRefreshGroup={onRefreshGroup} noticeId={noticeId} managementHref={managementHref} /> :
             <p className="tz-executive__muted">O Conselho Zanza está disponível nos grupos presidenciais.</p>

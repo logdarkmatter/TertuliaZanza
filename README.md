@@ -55,6 +55,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    35. [20261202030000_backfill_current_minister_journeys.sql](supabase/migrations/20261202030000_backfill_current_minister_journeys.sql) saves existing minister assignments that have no recorded appointment date.
    36. [20261202031000_queue_state_communication_emails.sql](supabase/migrations/20261202031000_queue_state_communication_emails.sql) queues email for new state communications while preserving in-app alerts.
    37. [20261202032000_date_legacy_minister_journeys.sql](supabase/migrations/20261202032000_date_legacy_minister_journeys.sql) dates recovered minister assignments while preserving verified election dates. It requires the minister backfill migration in step 35.
+   38. [20261202033000_add_presidential_mandate_nicknames.sql](supabase/migrations/20261202033000_add_presidential_mandate_nicknames.sql) opens nominations for outgoing presidents at the end of a regular mandate, adds anonymous voting and bell links, and records the winner in executive history and the member journey.
 
    ```sh
    supabase login

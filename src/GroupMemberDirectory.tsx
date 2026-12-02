@@ -9,7 +9,7 @@ type JourneyEvent = {
   id: string;
   kind: 'joined' | 'left' | 'office-assigned' | 'office-ended' | 'office-recorded' | 'first-president-confirmed'
     | 'founding-president' | 'president-elected' | 'president-model-election' | 'president-handover'
-    | 'minister-approved' | 'minister-recorded';
+    | 'minister-approved' | 'minister-recorded' | 'presidential-nickname';
   title?: string;
   occurredAt?: string;
 };
@@ -26,6 +26,7 @@ const journeyLabels: Record<JourneyEvent['kind'], string> = {
   'president-elected': 'Eleito pelo grupo', 'president-model-election': 'Eleito na mudança de modelo',
   'president-handover': 'Assumiu por passagem do cargo', 'minister-approved': 'Nomeação aprovada pelo grupo',
   'minister-recorded': 'Nomeação recuperada para o percurso',
+  'presidential-nickname': 'Alcunha do mandato presidencial',
 };
 
 function MemberDate({ value }: { value: string }) {
@@ -91,7 +92,7 @@ function MemberTimeline({ journey }: { journey?: MemberJourney }) {
   if (events.length === 0) return <p className="gv-muted">Ainda não há registos de percurso.</p>;
   return <ol className="member-timeline">
     {events.map((event) => <li key={event.id}>
-      <div><strong>{event.title ?? journeyLabels[event.kind]}</strong>
+      <div><strong>{event.kind === 'presidential-nickname' ? `«${event.title}»` : event.title ?? journeyLabels[event.kind]}</strong>
         {event.title && <p>{journeyLabels[event.kind]}</p>}
       </div>
       {event.occurredAt && <MemberDate value={event.occurredAt} />}

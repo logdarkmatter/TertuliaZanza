@@ -136,6 +136,67 @@
   font-size: .8rem;
 }
 
+.tz-executive__nickname {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--accent);
+  font-size: .86rem;
+  font-weight: 720;
+  overflow-wrap: anywhere;
+}
+
+.presidential-nickname {
+  display: grid;
+  min-width: 0;
+  gap: .7rem;
+  padding: clamp(.8rem, 3vw, 1rem);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--background);
+}
+.presidential-nickname h4,
+.presidential-nickname__winner,
+.presidential-nickname__receipt {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.presidential-nickname svg { flex: none; }
+.presidential-nickname__winner strong { font-family: var(--display); font-size: 1.18rem; }
+.presidential-nickname__phase { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; }
+.presidential-nickname__phase span { font-size: .85rem; color: var(--muted); }
+.presidential-nickname__form,
+.presidential-nickname__options,
+.presidential-nickname__results,
+.presidential-nickname__suggestions { display: grid; gap: .5rem; min-width: 0; margin: 0; }
+.presidential-nickname__options { padding: 0; border: 0; }
+.presidential-nickname__options legend { margin-bottom: .35rem; padding: 0; font-weight: 700; }
+.presidential-nickname__options label,
+.presidential-nickname__results li,
+.presidential-nickname__suggestions li {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .55rem .7rem;
+  border: 1px solid var(--control-line);
+  border-radius: .6rem;
+  background: var(--control-bg);
+  overflow-wrap: anywhere;
+}
+.presidential-nickname__options label { min-height: 2.75rem; cursor: pointer; }
+.presidential-nickname__options input { flex: none; margin: 0; accent-color: var(--accent); }
+.presidential-nickname__options label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.presidential-nickname__results, .presidential-nickname__suggestions { padding: 0; list-style: none; }
+.presidential-nickname__results li { justify-content: space-between; }
+.presidential-nickname__results strong { flex: none; }
+.presidential-nickname__form > .button { min-height: 2.75rem; justify-self: start; }
+@media (max-width: 540px) {
+  .presidential-nickname__form > .button { justify-self: stretch; }
+}
+
 .tz-org,
 .tz-org__children {
   --tz-org-line: #b6c8b4;

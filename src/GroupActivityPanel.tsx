@@ -664,6 +664,7 @@ function ProfileNotifications({ groups, actor, client }: { groups: Group[]; acto
                     if (menu.current) menu.current.open = false;
                     if (notification.href === window.location.hash) {
                       const prefix = notification.kind.startsWith('admission-') ? 'admission-'
+                        : notification.kind.startsWith('nickname-') ? 'government-'
                         : notification.kind === 'decree' || notification.kind === 'proposal' ? 'official-content-' : undefined;
                       if (!prefix) return;
                       const id = new URLSearchParams(notification.href.split('?')[1]).get('notice');
