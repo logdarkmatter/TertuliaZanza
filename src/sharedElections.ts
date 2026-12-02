@@ -48,12 +48,14 @@ export function useSharedElections(client: AccountClient | undefined, groupId: s
     void refresh();
     const interval = window.setInterval(check, 15_000);
     window.addEventListener('focus', check);
+    window.addEventListener('hashchange', check);
     document.addEventListener('visibilitychange', check);
     return () => {
       active.current?.abort();
       active.current = null;
       window.clearInterval(interval);
       window.removeEventListener('focus', check);
+      window.removeEventListener('hashchange', check);
       document.removeEventListener('visibilitychange', check);
     };
   }, [client, groupId, refresh]);
