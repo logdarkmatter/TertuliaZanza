@@ -81,6 +81,7 @@ type Database = {
       tz_group_official_content: { Args: GroupIdentifier; Returns: OfficialContent };
       tz_official_notifications: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_expulsions: { Args: Record<never, never>; Returns: OfficialNotification[] };
+      tz_official_notifications_with_motions: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;

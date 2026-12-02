@@ -4,7 +4,8 @@ import type { Group } from './domain';
 import type { AccountClient } from './supabase';
 
 export type OfficialNotification = {
-  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'expulsion-open' | 'expulsion-result';
+  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'expulsion-open' | 'expulsion-result'
+    | 'motion-support' | 'confidence-open' | 'censure-open' | 'confidence-result' | 'censure-result';
   groupId: string;
   groupName: string;
   contentId: string;
@@ -20,6 +21,11 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   'zanza-award-winner': { label: 'Vencedor do Zanza de Ouro', section: 'zanza-award' },
   'expulsion-open': { label: 'Votação de expulsão aberta', section: 'members' },
   'expulsion-result': { label: 'Resultado da votação de expulsão', section: 'members' },
+  'motion-support': { label: 'Moção de censura à procura de apoios', section: 'motions' },
+  'confidence-open': { label: 'Votação da moção de confiança aberta', section: 'motions' },
+  'censure-open': { label: 'Votação da moção de censura aberta', section: 'motions' },
+  'confidence-result': { label: 'Resultado da moção de confiança', section: 'motions' },
+  'censure-result': { label: 'Resultado da moção de censura', section: 'motions' },
 };
 
 export function getOfficialNotificationLink(notice: OfficialNotification) {
@@ -62,7 +68,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      let { data, error } = await client.rpc('tz_official_notifications_with_expulsions').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_motions').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications_with_expulsions').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && error?.code === 'PGRST202') {
         ({ data, error } = await client.rpc('tz_official_notifications').abortSignal(request.signal));
       }

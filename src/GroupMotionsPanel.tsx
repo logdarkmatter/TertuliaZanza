@@ -14,12 +14,12 @@ type Motion = {
   officeTitle: string;
   subjectName: string;
   reason: string;
-  status: 'pending' | 'open' | 'approved' | 'rejected' | 'inconclusive' | 'cancelled';
+  status: 'pending' | 'open' | 'approved' | 'rejected' | 'inconclusive' | 'no-quorum' | 'cancelled';
   closesAt?: string;
   closedAt?: string;
   supportCount?: number;
   presentCount?: number;
-  requiredPresence?: number;
+  requiredVotes?: number;
   effect?: 'renewed' | 'dismissed-president' | 'dismissed-council';
   nextElectionYear?: number;
   isProposer: boolean;
@@ -34,7 +34,7 @@ export type GroupMotionsState = {
   executiveRevision: number;
   canProposeConfidence: boolean;
   nextElectionYear?: number;
-  requiredPresence: number;
+  requiredVotes: number;
   motions: Motion[];
 };
 
@@ -48,7 +48,7 @@ type MotionActions = {
 const names: Record<MotionKind, string> = { confidence: 'Moção de confiança', censure: 'Moção de censura' };
 const outcomes: Record<Motion['status'], string> = {
   pending: 'Pendente', open: 'Em votação', approved: 'Aprovada', rejected: 'Rejeitada',
-  inconclusive: 'Sem decisão', cancelled: 'Cancelada',
+  inconclusive: 'Sem decisão', 'no-quorum': 'Sem quórum', cancelled: 'Cancelada',
 };
 const localDate = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
@@ -67,7 +67,7 @@ function MotionHeading({ motion }: { motion: Motion }) {
 function PendingMotion({ group, motion, quorum, actions, busy }: {
   group: Group; motion: Motion; quorum: number; actions: MotionActions; busy: boolean;
 }) {
-  const [rosterOpen, setRosterOpen] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [present, setPresent] = useState<string[]>([]);
   const [duration, setDuration] = useState('15');
   const confirmed = present.filter((id) => group.members.some((member) => member.id === id));
@@ -75,40 +75,46 @@ function PendingMotion({ group, motion, quorum, actions, busy }: {
 
   function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (confirmed.length >= quorum && !busy) actions.open(motion.id, confirmed, Number(duration));
+    if (!busy) actions.open(motion.id, confirmed, Number(duration));
   }
 
   return (
-    <article className="gv-card gv-card--ballot">
+    <article className="gv-card gv-card--ballot gv-notice-target" id={`motion-${motion.id}`} tabIndex={-1}>
       <MotionHeading motion={motion} />
       {motion.kind === 'censure' && <p>{motion.supportCount ?? 0} de 2 apoios necessários. O proponente fica fora da contagem de apoios.</p>}
       <div className="gv-actions">
         {motion.kind === 'censure' && !motion.isProposer && !motion.hasSupported &&
           <button type="button" className="button button--primary" disabled={busy} onClick={() => actions.support(motion.id)}>Apoiar moção</button>}
         {motion.hasSupported && <p className="gv-message">Apoio registado</p>}
-        {motion.isProposer && ready && !rosterOpen &&
-          <button type="button" className="button button--primary" disabled={busy} onClick={() => setRosterOpen(true)}>Registar presenças no plenário</button>}
+        {motion.isProposer && ready && !opening &&
+          <button type="button" className="button button--primary" disabled={busy} onClick={() => setOpening(true)}>Preparar votação</button>}
         {motion.isProposer && <button type="button" className="button button--quiet" disabled={busy}
           onClick={() => actions.cancel(motion.id)}>Retirar moção</button>}
       </div>
-      {motion.isProposer && ready && rosterOpen && <form className="gv-form" onSubmit={open}>
-        <p>Confirma quem está fisicamente no plenário. São necessárias {quorum} presenças para abrir a votação.</p>
-        <fieldset className="gv-choices" disabled={busy}>
-          <legend>Membros presentes ({confirmed.length}/{quorum})</legend>
-          <div className="gv-candidates">
-            {group.members.map((member) => <label className="gv-choice" key={member.id}>
-              <input type="checkbox" checked={present.includes(member.id)} onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                setPresent((ids) => checked ? [...ids, member.id] : ids.filter((id) => id !== member.id));
-              }} /> {member.name}
-            </label>)}
-          </div>
-        </fieldset>
+      {motion.isProposer && ready && opening && <form className="gv-form" onSubmit={open}>
+        <p>Com os membros atuais, o resultado precisa de pelo menos {quorum} votos para ter quórum.</p>
         <label className="gv-field gv-deadline-field"><span>Duração da votação (minutos)</span>
           <input type="number" value={duration} required min="1" max="2147483647" step="1" disabled={busy}
             onChange={(event) => setDuration(event.target.value)} />
         </label>
-        <button type="submit" className="button button--primary gv-action" disabled={busy || confirmed.length < quorum}>Abrir votação</button>
+        <details className="gv-card gv-card--fold">
+          <summary className="gv-summary">Presenças físicas (opcional){confirmed.length > 0 && ` · ${confirmed.length} registadas`}</summary>
+          <div className="gv-fold__body">
+            <p>As presenças físicas servem apenas para estatísticas.</p>
+            <fieldset className="gv-choices" disabled={busy}>
+              <legend>Membros presentes</legend>
+              <div className="gv-candidates">
+                {group.members.map((member) => <label className="gv-choice" key={member.id}>
+                  <input type="checkbox" checked={present.includes(member.id)} onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setPresent((ids) => checked ? [...ids, member.id] : ids.filter((id) => id !== member.id));
+                  }} /> {member.name}
+                </label>)}
+              </div>
+            </fieldset>
+          </div>
+        </details>
+        <button type="submit" className="button button--primary gv-action" disabled={busy}>Abrir votação</button>
       </form>}
     </article>
   );
@@ -117,9 +123,10 @@ function PendingMotion({ group, motion, quorum, actions, busy }: {
 function MotionBallot({ motion, actions, busy }: { motion: Motion; actions: MotionActions; busy: boolean }) {
   const [choice, setChoice] = useState<boolean>();
   return (
-    <article className="gv-card gv-card--ballot">
+    <article className="gv-card gv-card--ballot gv-notice-target" id={`motion-${motion.id}`} tabIndex={-1}>
       <MotionHeading motion={motion} />
-      <p>{motion.presentCount} presenças no plenário · quórum de {motion.requiredPresence}.</p>
+      {motion.requiredVotes !== undefined && <p>Quórum de {motion.requiredVotes} votos.</p>}
+      {motion.presentCount !== undefined && <p className="gv-muted">Presenças físicas registadas: {motion.presentCount}</p>}
       {motion.closesAt && <p>Votação aberta até <time dateTime={motion.closesAt}>
         {localDate.format(new Date(motion.closesAt))}</time> (Lisboa).</p>}
       {motion.hasVoted ? <p className="gv-message" role="status"><CheckCircle2 size={18} aria-hidden="true" /> Voto registado</p> :
@@ -144,13 +151,14 @@ function MotionBallot({ motion, actions, busy }: { motion: Motion; actions: Moti
   );
 }
 
-function MotionHistory({ motions, electionsHref }: { motions: Motion[]; electionsHref: string }) {
+function MotionHistory({ motions, electionsHref, noticeId }: { motions: Motion[]; electionsHref: string; noticeId?: string }) {
   return (
     <section className="gv-list" aria-label="Histórico de moções">
       <h3>Histórico de moções</h3>
       {motions.length === 0 && <p className="gv-card gv-muted">Ainda não há decisões.</p>}
       {motions.map((motion, index) => (
-        <details key={motion.id} className="gv-card gv-card--fold" open={index === 0 || undefined}>
+        <details key={motion.id} id={`motion-${motion.id}`} className="gv-card gv-card--fold gv-notice-target"
+          tabIndex={-1} open={index === 0 || motion.id === noticeId || undefined}>
           <summary className="gv-summary"><strong>{names[motion.kind]} · {motion.subjectName}</strong>
             <span>{outcomes[motion.status]}</span></summary>
           <div className="gv-fold__body">
@@ -158,6 +166,10 @@ function MotionHistory({ motions, electionsHref }: { motions: Motion[]; election
               {motion.closedAt && <> · <time dateTime={motion.closedAt}>{localDate.format(new Date(motion.closedAt))}</time></>}</p>
             {motion.reason && <p className="gv-text">{motion.reason}</p>}
             {motion.yes !== undefined && <p>{motion.yes} Sim · {motion.no ?? 0} Não</p>}
+            {motion.yes !== undefined && motion.requiredVotes !== undefined && <p className="gv-muted">
+              Quórum de {motion.requiredVotes} votos.
+            </p>}
+            {motion.presentCount !== undefined && <p className="gv-muted">Presenças físicas registadas: {motion.presentCount}</p>}
             {motion.effect === 'renewed' && <p>Mandato renovado. A próxima eleição presidencial regular está prevista para {motion.nextElectionYear}.</p>}
             {motion.effect === 'dismissed-president' && <p>Presidente destituído. <a className="gv-inline-link" href={electionsHref}>Ver a eleição de substituição</a></p>}
             {motion.effect === 'dismissed-council' && <p>Titular destituído deste cargo do Conselho Zanza.</p>}
@@ -168,8 +180,9 @@ function MotionHistory({ motions, electionsHref }: { motions: Motion[]; election
   );
 }
 
-export function GroupMotionsPanel({ group, client, refreshGroups, electionsHref }: {
+export function GroupMotionsPanel({ group, client, refreshGroups, electionsHref, noticeId }: {
   group: Group; client?: AccountClient; refreshGroups: () => Promise<void>; electionsHref: string;
+  noticeId?: string;
 }) {
   const [state, setState] = useState<GroupMotionsState>();
   const [failed, setFailed] = useState(false);
@@ -184,6 +197,7 @@ export function GroupMotionsPanel({ group, client, refreshGroups, electionsHref 
   const revision = group.executiveRevision;
   const active = state?.motions.filter(({ status }) => status === 'pending' || status === 'open') ?? [];
   const closed = state?.motions.filter(({ status }) => status !== 'pending' && status !== 'open') ?? [];
+  const linkedStatus = state?.motions.find(({ id }) => id === noticeId)?.status;
   const deadline = Math.min(...active.map(({ closesAt }) => closesAt ? Date.parse(closesAt) : Infinity));
   const offices = group.roles.filter((role) => role.id && role.personId && (role.kind === 'president' || role.kind === 'minister') &&
     !active.some((motion) => motion.officeId === role.id));
@@ -234,6 +248,13 @@ export function GroupMotionsPanel({ group, client, refreshGroups, electionsHref 
     return () => window.clearTimeout(timer);
   }, [deadline, refresh]);
 
+  useEffect(() => {
+    if (!noticeId || !linkedStatus) return;
+    const linked = document.getElementById(`motion-${noticeId}`);
+    linked?.focus({ preventScroll: true });
+    linked?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, linkedStatus]);
+
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return false;
     setBusy(true);
@@ -279,7 +300,7 @@ export function GroupMotionsPanel({ group, client, refreshGroups, electionsHref 
     <section className="gv-panel" aria-labelledby="motions-heading">
       <header className="gv-heading"><Scale size={23} aria-hidden="true" />
         <div><h2 id="motions-heading">Moções</h2>
-          <p>O artigo 8.º exige a presença de mais de metade dos membros no plenário. Com quórum, os membros podem votar em segredo, incluindo à distância.</p>
+          <p>O voto é online e secreto. Para haver uma decisão, tem de votar mais de metade dos membros elegíveis.</p>
         </div>
       </header>
       {group.model === 'presidential' && !getGroupLeaderId(group) && <p className="gv-card gv-muted">
@@ -319,9 +340,9 @@ export function GroupMotionsPanel({ group, client, refreshGroups, electionsHref 
         </div>
       </form>}
       {state && actions && active.map((motion) => motion.status === 'pending'
-        ? <PendingMotion key={motion.id} group={group} motion={motion} quorum={state.requiredPresence} actions={actions} busy={busy} />
+        ? <PendingMotion key={motion.id} group={group} motion={motion} quorum={state.requiredVotes} actions={actions} busy={busy} />
         : <MotionBallot key={motion.id} motion={motion} actions={actions} busy={busy} />)}
-      {state && <MotionHistory motions={closed} electionsHref={electionsHref} />}
+      {state && <MotionHistory motions={closed} electionsHref={electionsHref} noticeId={noticeId} />}
     </section>
   );
 }
