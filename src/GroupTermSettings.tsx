@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { formatGroupTermMonths, maximumGroupTermMonths } from './domain';
 import type { Group, Model } from './domain';
 
@@ -19,8 +20,8 @@ export function GroupTermDurationField({ model, months, onChange, className }: {
   );
 }
 
-export function GroupTermSettings({ group, canEdit, onSave }: {
-  group: Group; canEdit: boolean; onSave: (months: number) => Promise<string | undefined>;
+export function GroupTermSettings({ group, onSave }: {
+  group: Group; onSave: (months: number) => Promise<string | undefined>;
 }) {
   const [draft, setDraft] = useState<number>();
   const [saving, setSaving] = useState(false);
@@ -47,10 +48,12 @@ export function GroupTermSettings({ group, canEdit, onSave }: {
   }
 
   return (
-    <section className="tz-executive__card tz-executive__actions" aria-labelledby="group-term-settings-heading">
-      <h3 id="group-term-settings-heading">Configuração do grupo</h3>
-      {canEdit ? (
-        <form className="tz-executive__actions" onSubmit={submit}>
+    <details className="tz-executive__card tz-executive__fold">
+      <summary className="tz-executive__summary">
+        <span><strong>{model === 'monarchy' ? 'Duração do reinado' : 'Duração do mandato'}</strong>
+          <small>{formatGroupTermMonths(configuredMonths)}</small></span><ChevronDown size={18} aria-hidden="true" />
+      </summary>
+        <form className="tz-executive__fold-body" onSubmit={submit}>
           <fieldset className="tz-executive__term-fields" disabled={saving} aria-busy={saving}>
             <GroupTermDurationField model={model} months={months} className="tz-executive__field"
               onChange={(value) => { setDraft(value); setError(undefined); }} />
@@ -59,7 +62,6 @@ export function GroupTermSettings({ group, canEdit, onSave }: {
           </fieldset>
           {error && <p className="tz-executive__error" role="alert">{error}</p>}
         </form>
-      ) : <p>{model === 'monarchy' ? 'Duração do reinado' : 'Duração do mandato presidencial'} · {formatGroupTermMonths(configuredMonths)}</p>}
-    </section>
+    </details>
   );
 }

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckCircle2, LockKeyhole, UsersRound } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, History, LockKeyhole, UsersRound } from 'lucide-react';
 import { getGroupLeaderId, maximumGroupOffices } from './domain';
 import type { Group } from './domain';
 import { defaultElectionDurationInMinutes } from './governance';
 import type { AccountClient } from './supabase';
+import { PersonAvatar } from './ProfileAvatar';
 import './governance.css';
 
 type CouncilSeat = { id: string; title: string; holderId?: string; available: boolean; endsAt?: string };
@@ -52,34 +53,39 @@ function CouncilBallot({ nominee, canVote, busy, onVote }: {
 }
 
 function CouncilHistory({ elections, noticeId }: { elections: CouncilElection[]; noticeId?: string }) {
+  if (!elections.length) return null;
   return (
-    <section className="gv-list" aria-label="Histórico do Conselho Zanza">
-      <h3>Histórico do Conselho Zanza</h3>
-      {elections.length === 0 && <p className="gv-card gv-muted">Ainda não há resultados.</p>}
-      {elections.map((election, index) => (
-        <details key={election.id} className="gv-card gv-card--fold gv-notice-target" id={`council-election-${election.id}`}
-          tabIndex={-1} open={election.id === noticeId || (!noticeId && index === 0) || undefined}>
-          <summary className="gv-summary"><strong>Apuramento de{' '}
-            <time dateTime={election.closedAt}>{dateFormat.format(new Date(election.closedAt!))}</time></strong></summary>
-          <div className="gv-fold__body">
-            <dl className="gv-stat-list">
-              {election.nominees.map((nominee) => (
-                <div key={nominee.id}>
-                  <dt>{nominee.name} · {nominee.title}</dt>
-                  <dd>{nominee.outcome === 'approved' ? 'Aprovado' : nominee.outcome === 'unavailable' ? 'Sem efeito' : 'Rejeitado'}
-                    {' · '}{nominee.yes ?? 0} Sim · {nominee.no ?? 0} Não</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </details>
-      ))}
-    </section>
+    <details className="tz-executive__card tz-executive__fold tz-council__results">
+      <summary className="tz-executive__summary"><span className="tz-council__results-title">
+        <History size={17} aria-hidden="true" /> <strong>Resultados do Conselho</strong>
+        <span className="tz-executive__model">{elections.length}</span>
+      </span><ChevronDown size={18} aria-hidden="true" /></summary>
+      <div className="gv-list tz-executive__fold-body">
+        {elections.map((election) => (
+          <details key={election.id} className="gv-card gv-card--fold gv-notice-target" id={`council-election-${election.id}`}
+            tabIndex={-1} open={election.id === noticeId || undefined}>
+            <summary className="gv-summary"><strong>Apuramento de{' '}
+              <time dateTime={election.closedAt}>{dateFormat.format(new Date(election.closedAt!))}</time></strong></summary>
+            <div className="gv-fold__body">
+              <dl className="gv-stat-list">
+                {election.nominees.map((nominee) => (
+                  <div key={nominee.id}>
+                    <dt>{nominee.name} · {nominee.title}</dt>
+                    <dd>{nominee.outcome === 'approved' ? 'Aprovado' : nominee.outcome === 'unavailable' ? 'Sem efeito' : 'Rejeitado'}
+                      {' · '}{nominee.yes ?? 0} Sim · {nominee.no ?? 0} Não</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </details>
+        ))}
+      </div>
+    </details>
   );
 }
 
-export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
-  group: Group; client?: AccountClient; onRefreshGroup?: () => Promise<void>; noticeId?: string;
+export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId, managementHref }: {
+  group: Group; client?: AccountClient; onRefreshGroup?: () => Promise<void>; noticeId?: string; managementHref: string;
 }) {
   const [state, setState] = useState<ZanzaCouncilState>();
   const [loadError, setLoadError] = useState(false);
@@ -95,6 +101,7 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
   const linked = state?.elections.find(({ id }) => id === noticeId);
   const linkedStatus = linked?.closedAt ?? (linked && active?.id === linked.id ? 'open' : undefined);
   const closesAt = active?.closesAt;
+  const votesRecorded = active?.nominees.filter(({ hasVoted }) => hasVoted).length ?? 0;
   const availableSeats = state?.seats.filter(({ available }) => available) ?? [];
   const canShowNominationForm = state?.canNominate && !active && state.seats.length <= maximumGroupOffices && availableSeats.length > 0;
   const sectionNotice = noticeId === 'council-term' || noticeId === 'council-nominations';
@@ -153,6 +160,8 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
   useEffect(() => {
     if (!noticeTarget) return;
     const target = document.getElementById(noticeTarget);
+    const results = target?.closest<HTMLDetailsElement>('.tz-council__results');
+    if (results) results.open = true;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'nearest' });
   }, [noticeId, noticeTarget, linkedStatus]);
@@ -188,20 +197,13 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
   }
 
   return (
-    <section className="gv-panel" aria-labelledby="zanza-council-heading">
+    <section className="gv-panel tz-council" aria-labelledby="zanza-council-heading">
       <header className="gv-heading">
         <UsersRound size={23} aria-hidden="true" />
         <div><h3 id="zanza-council-heading">Conselho Zanza</h3>
-          <p>O presidente propõe os titulares dos ministérios. Cada nome vai a voto secreto e é aprovado se os votos «Sim» forem maioria. Os ministros terminam o mandato na mesma data que o presidente.</p>
+          <p>O presidente propõe os titulares. Cada nome é votado em segredo.</p>
         </div>
       </header>
-      <details className="gv-card gv-card--fold">
-        <summary className="gv-summary"><strong>Competências do Conselho</strong></summary>
-        <ul className="gv-fold__body">
-          <li>Apoiar o presidente nas decisões importantes</li><li>Ajudar a organizar jantares e eventos</li>
-          <li>Mediar conflitos quando o presidente falhar</li><li>Mandar bitaites com ar de autoridade</li>
-        </ul>
-      </details>
       {!client && <p className="gv-card gv-muted">As votações do Conselho estão disponíveis nos grupos partilhados com sessão iniciada.</p>}
       {client && !state && !loadError && <p role="status">A carregar o Conselho Zanza…</p>}
       {loadError && <div className="gv-card">
@@ -210,27 +212,14 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
       </div>}
       {writeError && <p className="gv-error" role="alert">{writeError}</p>}
 
-      {state && <section className="gv-card gv-notice-target" aria-label="Composição do Conselho Zanza" id="council-term" tabIndex={-1}>
-        <h3>Composição atual</h3>
-        {state.termEndsAt && <p className="gv-muted">{Date.parse(state.termEndsAt) > Date.now() ? 'Fim do mandato em ' : 'Mandato terminado em '}
-          <time dateTime={state.termEndsAt}>{dateFormat.format(new Date(state.termEndsAt))}</time> (Lisboa).</p>}
-        {state.seats.length === 0 ? <p className="gv-muted">Adiciona os ministérios em Gestão do executivo.</p> :
-          <dl className="gv-stat-list">
-            {state.seats.map((seat) => (
-              <div key={seat.id}><dt>{seat.title}</dt>
-                <dd>{group.members.find(({ id }) => id === seat.holderId)?.name ?? 'Por preencher'}
-                  {seat.endsAt && <> · até <time dateTime={seat.endsAt}>{dateFormat.format(new Date(seat.endsAt))}</time></>}
-                </dd>
-              </div>
-            ))}
-          </dl>}
-      </section>}
-
       {active && <section className="gv-list gv-notice-target" aria-label="Votação do Conselho"
         id={`council-election-${active.id}`} tabIndex={-1}>
-        <h3>Votação aberta</h3>
-        <p className="gv-muted">Até <time dateTime={active.closesAt}>{dateFormat.format(new Date(active.closesAt))}</time> (Lisboa).</p>
-        {!active.eligible && <p className="gv-muted">O teu perfil entrou depois da abertura. Podes acompanhar o resultado.</p>}
+        <div className="tz-council__vote-heading">
+          <h3>Votação aberta</h3>
+          <p className="gv-muted">Até <time dateTime={active.closesAt}>{dateFormat.format(new Date(active.closesAt))}</time> (Lisboa).</p>
+          {active.eligible ? <p className="tz-council__progress" aria-live="polite">Os teus votos <strong>{votesRecorded} / {active.nominees.length}</strong></p>
+            : <p className="gv-muted">Entraste no grupo depois da abertura. Podes acompanhar o resultado.</p>}
+        </div>
         {active.nominees.map((nominee) => (
           <CouncilBallot key={nominee.id} nominee={nominee} canVote={active.eligible} busy={busy}
             onVote={(id, approved) => { if (client) void write(client.rpc('tz_vote_zanza_council', {
@@ -266,7 +255,39 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
           </label>
           <button type="submit" className="button button--primary gv-action" disabled={busy || !canSubmit}>Abrir votação</button>
         </form>}
+      {state && <section className="tz-executive__card gv-notice-target" aria-label="Composição do Conselho Zanza" id="council-term" tabIndex={-1}>
+        <div className="tz-executive__card-header"><div>
+          <h3>Composição atual</h3>
+          {state.termEndsAt && <p>{Date.parse(state.termEndsAt) > Date.now() ? 'Fim do mandato em ' : 'Mandato terminado em '}
+            <time dateTime={state.termEndsAt}>{dateFormat.format(new Date(state.termEndsAt))}</time> (Lisboa).</p>}
+        </div></div>
+        {state.seats.length === 0 ? <div>
+          <p className="gv-muted">{group.model === 'presidential' ? 'Ainda não foram criados ministérios.' : 'O grupo mudou de modelo.'}</p>
+          {state.canNominate && <a className="tz-executive__inline-link" href={managementHref}>Gerir cargos <ArrowRight size={16} aria-hidden="true" /></a>}
+        </div> : <ul className="tz-council__seats" aria-label="Ministérios">
+          {state.seats.map((seat) => {
+            const holder = group.members.find(({ id }) => id === seat.holderId);
+            return <li key={seat.id}>
+              <strong>{seat.title}</strong>
+              <span className="tz-council__holder">{holder && <PersonAvatar person={holder} />} {holder?.name ?? 'Por preencher'}</span>
+              {seat.endsAt && Date.parse(seat.endsAt) !== Date.parse(state.termEndsAt ?? '') && <small>Até{' '}
+                <time dateTime={seat.endsAt}>{dateFormat.format(new Date(seat.endsAt))}</time>
+              </small>}
+            </li>;
+          })}
+        </ul>}
+      </section>}
       {state && <CouncilHistory elections={state.elections.filter(({ closedAt }) => closedAt)} noticeId={sectionNotice ? undefined : noticeId} />}
+      <details className="tz-executive__card tz-executive__fold">
+        <summary className="tz-executive__summary"><span><strong>Como funciona o Conselho</strong></span><ChevronDown size={18} aria-hidden="true" /></summary>
+        <div className="tz-executive__fold-body">
+          <p>Uma nomeação é aprovada quando há mais votos «Sim» do que «Não». O mandato dos ministros termina com o do presidente.</p>
+          <ul className="tz-council__duties">
+            <li>Apoiar o presidente nas decisões importantes</li><li>Ajudar a organizar jantares e eventos</li>
+            <li>Mediar conflitos quando o presidente falhar</li><li>Mandar bitaites com ar de autoridade</li>
+          </ul>
+        </div>
+      </details>
     </section>
   );
 }
