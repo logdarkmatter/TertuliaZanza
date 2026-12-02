@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
 import { AccountProfilePage } from './AccountProfilePage';
+import type { ProfileSection } from './AccountProfilePage';
 import { useAccountAvatar, useSharedAvatarUrls } from './accountAvatar';
 import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
@@ -49,9 +50,10 @@ import type { SignedInAccount } from './SupabaseAccess';
 import { useAccountTheme } from './theme';
 import { ZanzaAwardPanel } from './ZanzaAwardPanel';
 
-type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'profile' | 'drafts';
+type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'drafts';
 type AccessMode = 'login' | 'register';
 type Route = { page: Page } | { page: 'group'; id: string; section: GroupSection; eventId?: string; noticeId?: string; agendaView?: 'polls' }
+  | { page: 'profile'; section: ProfileSection }
   | { page: 'join'; code: string } | { page: 'presidency'; token: string } | { page: AccessMode | 'help'; next?: string };
 type GroupChange = (state: State) => { state: State; group: Group; status?: GroupJoinResult['status'] };
 type SharedWriteError = { code?: string; message: string };
@@ -103,7 +105,7 @@ function readRoute(): Route {
   if (path === '/discover' || path === '/descobrir') return { page: 'discover' };
   if (path === '/calendar' || path === '/agenda') return { page: 'agenda' };
   if (path === '/admin') return { page: 'admin' };
-  if (path === '/profile') return { page: 'profile' };
+  if (path === '/profile' || path === '/profile/security') return { page: 'profile', section: path === '/profile' ? 'details' : 'security' };
   if (path === '/drafts') return { page: 'drafts' };
   if (path === '/help' || path === '/ajuda' || path === '/faq') return { page: 'help', next: getAccessDestination(new URLSearchParams(query).get('next')) };
   if (path === '/presidency') return { page: 'presidency', token: new URLSearchParams(query).get('token') ?? '' };
@@ -137,6 +139,7 @@ function groupLink(group: Pick<Group, 'id'>, section: GroupSection = 'overview')
 
 function destinationAfterAccess(route: Route): string | undefined {
   if (route.page === 'login' || route.page === 'register' || route.page === 'help') return route.next;
+  if (route.page === 'profile' && route.section === 'security') return '#/profile/security';
   if (route.page === 'group') {
     if (route.agendaView === 'polls') return getGroupAgendaPollsHref(route.id, route.noticeId);
     const link = route.eventId ? getGroupEventHref(route.id, route.eventId) : groupLink(route, route.section);
@@ -1034,7 +1037,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
           {route.page === 'agenda' && <AccountAgenda groups={groups} />}
           {route.page === 'help' && <HelpPage />}
-          {route.page === 'profile' && <AccountProfilePage key={actor.id} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
+          {route.page === 'profile' && <AccountProfilePage key={actor.id} section={route.section} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
             hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
             onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut} />}
           {route.page === 'admin' && (administrator ? (

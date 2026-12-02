@@ -64,7 +64,8 @@ export function ProfileAvatarActions({ url, onSave }: {
         <button type="button" className="button button--quiet" disabled={pending} onClick={() => inputRef.current?.click()}>
           <ImagePlus size={16} aria-hidden="true" /> {url ? 'Alterar fotografia' : 'Adicionar fotografia'}
         </button>
-        {url && <button type="button" className="button button--quiet" disabled={pending} onClick={() => void save()}>Remover fotografia</button>}
+        {url && <button type="button" className="button button--quiet" disabled={pending} aria-label="Remover fotografia"
+          onClick={() => void save()}>Remover</button>}
       </div>
       {error && <p className="account-form__error" role="alert">{error}</p>}
       <p className="account-form__status" role="status">{pending ? 'A guardar a fotografia…' : notice}</p>

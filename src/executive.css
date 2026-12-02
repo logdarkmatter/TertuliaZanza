@@ -288,6 +288,12 @@
     padding: .78rem 0 0;
     border-inline-start: 0;
   }
+  @supports (grid-template-rows: subgrid) {
+    .tz-org__children--branches { grid-template-rows: auto auto; }
+    .tz-org__children--branches > .tz-org__branch { grid-row: span 2; grid-template-rows: subgrid; }
+    .tz-org__children--branches > .tz-org__branch > .tz-org__node { grid-row: 1; align-items: flex-start; }
+    .tz-org__children--branches > .tz-org__branch > .tz-org__children { grid-row: 2; align-self: start; }
+  }
   .tz-org__children--branches::before,
   .tz-org__children--branches > .tz-org__branch::before {
     position: absolute;
