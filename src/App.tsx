@@ -1007,19 +1007,16 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
             )}
           </div>
           <div className="topbar__actions">
+            <AccountNotifications groups={groups} actor={actor} client={account?.client} />
             <button className="button button--quiet topbar__theme" type="button" title={`Ativar ${themeLabel.toLowerCase()}`}
               aria-label={`Ativar ${themeLabel.toLowerCase()}`} disabled={themePending} onClick={() => void changeTheme()}>
-              <ThemeIcon size={17} strokeWidth={1.8} aria-hidden="true" /> <span>{themeLabel}</span>
+              <ThemeIcon size={17} strokeWidth={1.8} aria-hidden="true" />
             </button>
-            <AccountNotifications groups={groups} actor={actor} client={account?.client} />
             <button className="button button--quiet topbar__join" type="button" aria-label="Entrar com código" onClick={() => setDialog('join')}>
               <KeyRound size={17} strokeWidth={1.8} aria-hidden="true" />
               <span className="topbar__join-label" aria-hidden="true">Entrar com código</span>
               <span className="topbar__join-label--compact" aria-hidden="true">Código</span>
             </button>
-            <a className="topbar__account" href="#/profile" aria-label="Abrir o meu perfil" title="O meu perfil">
-              <Avatar person={actor} url={avatarUrl} />
-            </a>
           </div>
         </header>
         <main className="workspace" id="content" tabIndex={-1}>

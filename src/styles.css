@@ -134,15 +134,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .topbar__path span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #333c34; }
 .topbar__path a:hover { color: var(--accent); }
 .topbar__join { flex: 0 0 auto; }
-.topbar__account {
-  display: grid; flex: 0 0 38px; min-height: 38px; place-items: center;
-  border: 1px solid var(--control-line); border-radius: 50%;
-}
-.topbar__account:hover { background: var(--hover-bg); }
 .topbar__join-label--compact { display: none; }
-.topbar__theme { flex: 0 0 auto; min-inline-size: 7.55rem; }
+.button.topbar__theme { flex: 0 0 auto; inline-size: 42px; padding: 0; }
 .topbar__theme svg { color: var(--accent); }
-.topbar__actions { display: flex; flex: 0 0 auto; align-items: center; gap: .48rem; }
+.topbar__actions { display: flex; flex: 0 0 auto; align-items: center; gap: .48rem; margin-inline-start: auto; }
 .topbar__menu, .sidebar__close, .sidebar-scrim { display: none; }
 
 .button, .icon-button { border: 1px solid transparent; background: transparent; color: inherit; }
@@ -340,8 +335,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .topbar__section-icon { display: none; }
   .topbar__join { min-height: 38px; padding: 7px 8px; font-size: .78rem; gap: 5px; }
   .topbar__join svg { width: 15px; }
-  .topbar__theme { min-inline-size: 38px; min-height: 38px; padding: 7px; }
-  .topbar__theme span { display: none; }
+  .button.topbar__theme { inline-size: 38px; min-height: 38px; }
   .topbar__actions { gap: .28rem; }
   .workspace { padding-top: 17px; }
 }
@@ -349,7 +343,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (max-width: 425px) {
   .topbar__join-label { display: none; }
   .topbar__join-label--compact { display: inline; }
-  .topbar__account { display: none; }
 }
 
 @media (max-width: 490px) {
