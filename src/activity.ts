@@ -45,6 +45,8 @@ type ActivityNotification = {
 export type GroupNotification = ActivityNotification & { groupId: string; groupName: string };
 
 export type GossipPost = { id: string; text: string; publishedAt: string; hidden: boolean };
+export const gossipCharacterLimit = 500;
+export const gossipQuotaError = 'Já publicaste um gossip hoje. Podes voltar amanhã.';
 type GossipQuota = { memberId: string; date: string };
 
 export type GroupActivity = {
@@ -313,9 +315,9 @@ export function publishGossip(group: Group, actorId: string, message: string): G
   if (!isGroupMember(group, actorId)) throw new Error('Só os membros podem publicar no mural.');
   const now = new Date();
   const date = getLisbonDate(now);
-  if (hasGossiped(group, actorId, date)) throw new Error('Já publicaste um gossip hoje. Podes voltar amanhã.');
+  if (hasGossiped(group, actorId, date)) throw new Error(gossipQuotaError);
   const text = message.trim();
-  if (!text || text.length > 500) throw new Error('Escreve uma mensagem com até 500 caracteres.');
+  if (!text || text.length > gossipCharacterLimit) throw new Error(`Escreve uma mensagem com até ${gossipCharacterLimit} caracteres.`);
 
   const post = { id: crypto.randomUUID(), text, publishedAt: now.toISOString(), hidden: false };
   const quotas = (group.activity?.gossipQuota ?? []).filter((quota) => quota.date === date);

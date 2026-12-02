@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getLisbonDate } from './activity';
 import type { EventPost, GossipPost } from './activity';
 import type { AccountClient } from './supabase';
 
@@ -7,7 +8,7 @@ export type SharedSocialSection = 'agenda' | 'gossip';
 export type EventPostAction = 'create' | 'edit' | 'delete';
 
 export function useSharedSocial(client: AccountClient | undefined, groupId: string, section: SharedSocialSection) {
-  const [data, setData] = useState<SharedSocialState>();
+  const [data, setData] = useState<SharedSocialState & { quotaDay?: string }>();
   const [error, setError] = useState('');
   const pending = useRef<AbortController | null>(null);
 
@@ -16,6 +17,7 @@ export function useSharedSocial(client: AccountClient | undefined, groupId: stri
     pending.current?.abort();
     const request = new AbortController();
     pending.current = request;
+    const quotaDay = section === 'gossip' ? getLisbonDate() : undefined;
     try {
       const { data, error } = await client.rpc('tz_group_shared_social', { p_group_id: groupId, p_section: section }).abortSignal(request.signal);
       if (request.signal.aborted) return;
@@ -23,7 +25,7 @@ export function useSharedSocial(client: AccountClient | undefined, groupId: stri
         setError(error?.code === 'PGRST202' ? 'As publicações partilhadas ainda não estão disponíveis.' : 'Não foi possível carregar as publicações.');
         return;
       }
-      setData(data);
+      setData({ ...data, quotaDay });
       setError('');
     } catch {
       if (!request.signal.aborted) setError('Não foi possível carregar as publicações.');

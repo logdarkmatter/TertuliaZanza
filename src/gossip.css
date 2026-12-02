@@ -1,0 +1,62 @@
+.activity-panel.gossip-panel { gap: .95rem; }
+.gossip-quota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+}
+.activity-card.gossip-quota--used {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: start;
+  align-items: start;
+  background: var(--accent-soft);
+  border-color: var(--control-line);
+}
+.gossip-quota--used > svg { margin-top: .1rem; color: var(--accent); }
+.gossip-quota h3, .activity-event-form.gossip-editor h3, .gossip-feed > h3 {
+  font: 730 1.08rem/1.2 var(--display);
+}
+.gossip-quota p, .gossip-privacy {
+  margin-top: .25rem;
+  color: var(--muted);
+  font-size: .88rem;
+  line-height: 1.45;
+}
+.gossip-quota button, .gossip-editor__actions .button { min-height: 2.75rem; }
+.gossip-editor header { display: grid; gap: .25rem; }
+.gossip-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: .45rem;
+}
+.gossip-privacy > svg { flex: none; margin-top: .12rem; color: var(--accent); }
+.activity-event-form.gossip-editor textarea { min-height: 7rem; font-size: 1rem; line-height: 1.55; }
+.gossip-editor__count { justify-self: end; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.activity-actions.gossip-editor__actions { justify-content: flex-end; }
+
+.gossip-feed, .gossip-day { display: grid; min-width: 0; gap: .6rem; }
+.gossip-feed { gap: .85rem; }
+.gossip-day h4 { margin: 0; color: var(--muted); font-size: .86rem; font-weight: 720; }
+.gossip-post { display: grid; gap: .45rem; }
+.gossip-post__author {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--accent);
+  font-size: .82rem;
+  font-weight: 700;
+}
+.gossip-post__text {
+  max-width: 70ch;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 540px) {
+  .gossip-quota--available > button { flex: 1 1 100%; }
+  .activity-actions.gossip-editor__actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; }
+  .gossip-editor__actions .button { padding-inline: .75rem; }
+}

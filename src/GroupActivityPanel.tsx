@@ -3,10 +3,11 @@ import type { FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, Bell, CalendarDays, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, UsersRound, Vote } from 'lucide-react';
 import { FieldError, FieldLabel } from './AccountFields';
 import { AgendaPollsPanel } from './AgendaPollsPanel';
+import { GossipPanel } from './GossipPanel';
 import {
   cancelEvent, deleteEventPost, editEventPost, getEventAgendaPeriod, getEventAttendees, getEventInputErrors, getEventPosts, getEventResponseCounts,
   getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate,
-  getModerationPosts, getNotifications, hasGossiped, publishEventPost, publishGossip, respondToEvent, saveEvent,
+  getNotifications, publishEventPost, respondToEvent, saveEvent,
 } from './activity';
 import type { EventPost, EventResponse, GroupEvent, GroupNotification } from './activity';
 import { canManageGroupOperations, isGroupMember } from './domain';
@@ -522,72 +523,13 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
   );
 }
 
-function GossipPanel({ group, actor, onUpdate, social }: GroupFeatureProps & { social?: SharedSocialActions }) {
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  const [today, setToday] = useState(getLisbonDate);
-  const [busy, setBusy] = useState(false);
-  const usedQuota = social ? social.data?.hasGossiped : hasGossiped(group, actor.id, today);
-  const localPosts = getModerationPosts(group).filter((post) => !post.hidden);
-  const posts = [...(social?.data?.gossip ?? []), ...localPosts].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-  const canWrite = !social || !!social.data;
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setToday(getLisbonDate()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  async function submitGossip(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !canWrite || usedQuota) return;
-    setBusy(true);
-    const result = social ? await social.publishGossip(message)
-      : onUpdate((current) => publishGossip(current, actor.id, message), 'Gossip publicado.');
-    setBusy(false);
-    setError(result ?? '');
-    if (!result) { setMessage(''); setToday(getLisbonDate()); }
-  }
-
-  return (
-    <section className="activity-panel" aria-labelledby="activity-gossip-heading">
-      <header className="activity-heading">
-        <div className="activity-heading__title">
-          <span className="activity-heading__icon activity-heading__icon--sun"><MessageCircle size={20} aria-hidden="true" /></span>
-          <div><h2 id="activity-gossip-heading">Mural de gossip</h2><p>Cada membro pode publicar uma mensagem anónima por dia.</p></div>
-        </div>
-      </header>
-
-      {social && <SharedSocialStatus social={social} />}
-      {canWrite && (usedQuota ? <p className="activity-card activity-empty">Já publicaste hoje. Podes voltar a publicar amanhã.</p> : (
-        <form className="activity-card activity-event-form" onSubmit={submitGossip}>
-          <label>O que queres contar?<textarea value={message} maxLength={500} rows={3} disabled={busy} onChange={(event) => setMessage(event.target.value)} required /></label>
-          <div className="activity-actions"><button type="submit" className="button button--primary" disabled={busy}>Publicar anonimamente</button></div>
-        </form>
-      ))}
-
-      {error && <p className="activity-error" role="alert">{error}</p>}
-      {social && localPosts.length > 0 && <p className="activity-copy">Os gossips antigos deste navegador continuam disponíveis aqui.</p>}
-      {posts.length === 0 ? canWrite && <p className="activity-card activity-empty">Ainda não há gossip neste grupo.</p> : (
-        <ul className="activity-list" aria-label="Publicações anónimas">
-          {posts.map((post) => (
-            <li className="activity-card activity-post" key={post.id}>
-              <div className="activity-post__meta"><strong>Anónimo</strong><time dateTime={post.publishedAt}>{activityTime.format(new Date(post.publishedAt))}</time></div>
-              <p className="activity-copy">{post.text}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 export function GroupActivityPanel({ section, ...props }: GroupFeatureProps & AgendaProps & { section: 'agenda' | 'gossip' }) {
   const member = isGroupMember(props.group, props.actor.id);
   const social = useSharedSocial(member && (section === 'gossip' || props.eventId) ? props.client : undefined, props.group.id, section);
   if (!member) return null;
   const profileKey = `${props.group.id}:${props.actor.id}`;
   return section === 'agenda' ? <AgendaPanel key={`${profileKey}:${props.eventId ?? ''}`} {...props} social={social} />
-    : <GossipPanel key={profileKey} {...props} social={social} />;
+    : <GossipPanel key={profileKey} {...props} social={social} status={social && <SharedSocialStatus social={social} />} />;
 }
 
 const notificationLabels: Record<GroupNotification['kind'], string> = {
