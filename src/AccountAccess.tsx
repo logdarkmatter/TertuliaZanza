@@ -4,6 +4,7 @@ import { LogIn, UserRoundPlus } from 'lucide-react';
 import { BioField, BirthDateField, FieldError, FieldLabel, GenderField, NationalityField, PasswordField } from './AccountFields';
 import type { AccountRegistrationInput } from './accounts';
 import { getEmailError, getNewPasswordError, getPasswordConfirmationError, getProfileInputErrors, useAccountValidation } from './accountValidation';
+import { Brand } from './Brand';
 import './account.css';
 
 type AccountAccessProps = {
@@ -152,8 +153,7 @@ export function AccountAccess({ onBack, ...props }: AccountAccessProps) {
     <main className="account-access">
       <header className="account-access__bar">
         <div className="brand">
-          <span className="brand__symbol" aria-hidden="true">TZ</span>
-          <span className="brand__wordmark">tertúlia zanza<span className="brand__dot">.</span></span>
+          <Brand />
         </div>
         {onBack && (
           <button type="button" className="button button--quiet" onClick={onBack}>Voltar à aplicação</button>

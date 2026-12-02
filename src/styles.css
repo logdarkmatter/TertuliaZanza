@@ -79,10 +79,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .sidebar__brand-row { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; margin-bottom: 38px; }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: 780 1.5rem/1 var(--display); letter-spacing: -.055em; }
-.brand__symbol {
-  display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 12px;
-  color: #23412d; background: var(--sun); font-size: .92rem; font-weight: 850; letter-spacing: -.025em;
-}
+.brand__symbol { flex: 0 0 36px; }
 .brand__wordmark { white-space: nowrap; }
 .brand__dot { color: #47764b; }
 .sidebar__nav { display: grid; gap: 5px; }

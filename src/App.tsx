@@ -12,6 +12,7 @@ import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInpu
 import { getEventAgendaPeriod, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
 import { getApplicantRequest, requiresAdmissionApproval } from './admissions';
 import { AdminPanel } from './AdminPanel';
+import { Brand } from './Brand';
 import { AccountNotifications, GroupActivityPanel } from './GroupActivityPanel';
 import { AdmissionApplicantView, GroupAdmissionsPanel, MyAdmissionRequests } from './GroupAdmissionsPanel';
 import { CreateGroupDialog, JoinCodeDialog } from './GroupDialogs';
@@ -185,8 +186,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
     <aside className={`sidebar${open ? ' sidebar--open' : ''}`} id="sidebar">
       <div className="sidebar__brand-row">
         <a className="brand" href="#/" onClick={onClose} aria-label="Tertúlia Zanza, início">
-          <span className="brand__symbol" aria-hidden="true">TZ</span>
-          <span className="brand__wordmark">tertúlia zanza<span className="brand__dot">.</span></span>
+          <Brand />
         </a>
         <button className="icon-button sidebar__close" type="button" onClick={onClose} aria-label="Fechar menu">
           <X size={21} />
