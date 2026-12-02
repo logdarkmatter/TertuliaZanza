@@ -24,7 +24,7 @@ import { ElectionsPanel } from './ElectionsPanel';
 import { ExecutivePanel } from './ExecutivePanel';
 import { GroupConstitutionPanel } from './GroupConstitutionPanel';
 import { GroupOfficialPanel } from './GroupOfficialPanel';
-import { AvatarImage } from './ProfileAvatar';
+import { AvatarImage, AvatarInitials } from './ProfileAvatar';
 import { nominationError, PresidentialDrafts, PresidentialInvitation } from './PresidentialNominations';
 import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
 import type { Decree, RuleVersion } from './rules';
@@ -114,7 +114,7 @@ function readRoute(): Route {
     const section = eventId ? 'agenda'
       : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
       : area === 'executive/council' ? 'executive-council' : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    const noticeId = ['admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions'].includes(section)
+    const noticeId = ['admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions', 'elections', 'executive-council'].includes(section)
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
@@ -176,7 +176,7 @@ function sharedWriteError(error: SharedWriteError | null, fallback: string) {
 function Avatar({ person, size = 'small', url }: { person: Person; size?: 'small' | 'profile'; url?: string }) {
   return (
     <span className={`avatar avatar--${size}`} style={{ backgroundColor: person.color }} aria-hidden="true">
-      {person.initials}
+      <AvatarInitials initials={person.initials} />
       <AvatarImage url={url} />
     </span>
   );
@@ -453,7 +453,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <GroupConstitutionPanel groupId={props.group.id} client={client} savedVersions={props.group.rules?.constitution}
         localVersions={legacyConstitution} noticeId={noticeId} />;
     case 'elections':
-      return <ElectionsPanel {...props} shared={sharedElections} councilHref={groupLink(props.group, 'executive-council')} />;
+      return <ElectionsPanel {...props} shared={sharedElections} councilHref={groupLink(props.group, 'executive-council')} noticeId={noticeId} />;
     case 'motions':
       return <GroupMotionsPanel group={props.group} client={client} refreshGroups={refreshGroups}
         electionsHref={groupLink(props.group, 'elections')} noticeId={noticeId} />;
@@ -465,7 +465,8 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}
         section={section === 'executive' ? 'management' : section === 'executive-council' ? 'council' : 'history'}
         managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')}
-        councilHref={groupLink(props.group, 'executive-council')} motionsHref={groupLink(props.group, 'motions')} onRefreshGroup={refreshGroups} />;
+        councilHref={groupLink(props.group, 'executive-council')} motionsHref={groupLink(props.group, 'motions')}
+        onRefreshGroup={refreshGroups} noticeId={noticeId} />;
     case 'agenda':
       return <GroupActivityPanel {...props} section={section} eventId={eventId} sharedCalendar={sharedCalendar} />;
     case 'gossip':

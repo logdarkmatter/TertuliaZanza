@@ -3,6 +3,7 @@ import { Archive, ArchiveRestore, Eye, EyeOff, MessagesSquare, Users } from 'luc
 import { getModerationPosts, moderateGossip } from './activity';
 import { formatModel, isGroupMember } from './domain';
 import type { Group, Person } from './domain';
+import { AvatarInitials } from './ProfileAvatar';
 import './admin.css';
 
 type AdminPanelProps = {
@@ -104,7 +105,7 @@ export function AdminPanel({ groups, people, actor, isHosted, onUpdate, onSetArc
               return (
                 <li key={person.id}>
                   <div className="admin-panel__person">
-                    <span className="avatar avatar--profile" style={{ backgroundColor: person.color }} aria-hidden="true">{person.initials}</span>
+                    <span className="avatar avatar--profile" style={{ backgroundColor: person.color }} aria-hidden="true"><AvatarInitials initials={person.initials} /></span>
                     <h3>{person.name}</h3>
                   </div>
                   <p><Users size={15} aria-hidden="true" /> {memberships} {memberships === 1 ? 'grupo ativo' : 'grupos ativos'}</p>

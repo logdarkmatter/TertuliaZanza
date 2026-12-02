@@ -23,9 +23,10 @@ type ProfileRow = {
   gender: Gender;
   nationality: string;
   bio: string | null;
+  avatar_initials?: string | null;
 };
 
-type ProfileDetails = Omit<ProfileRow, 'id'>;
+type ProfileDetails = Omit<ProfileRow, 'id' | 'avatar_initials'>;
 export type SharedGroupWorkspace = { groups: Group[]; people: Person[]; isAdmin: boolean };
 export type SharedGroupJoin = { groupId: string; status: 'joined' | 'requested' };
 export type PresidentialDraft = { id: string; name: string; token: string; status: 'pending' | 'accepted' | 'declined'; nomineeName: string | null };
@@ -37,7 +38,7 @@ type GroupIdentifier = { p_group_id: string };
 type AdmissionIdentifier = GroupIdentifier & { p_request_id: string };
 type Database = {
   public: {
-    Tables: { profiles: { Row: ProfileRow; Insert: never; Update: Partial<ProfileDetails>; Relationships: [] } };
+    Tables: { profiles: { Row: ProfileRow; Insert: never; Update: Partial<Omit<ProfileRow, 'id'>>; Relationships: [] } };
     Views: Record<string, never>;
     Functions: {
       tz_group_workspace: { Args: Record<never, never>; Returns: SharedGroupWorkspace };
@@ -93,6 +94,7 @@ type Database = {
       tz_official_notifications_with_expulsions: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_motions: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_admissions: { Args: Record<never, never>; Returns: OfficialNotification[] };
+      tz_official_notifications_with_elections: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;
@@ -117,7 +119,8 @@ type Database = {
 
 export type AccountClient = SupabaseClient<Database>;
 
-const profileColumns = 'id,display_name,birth_date,gender,nationality,bio';
+const baseProfileColumns = 'id,display_name,birth_date,gender,nationality,bio';
+const profileColumns = `${baseProfileColumns},avatar_initials`;
 
 function getAccountConfiguration():
   { mode: 'demo' } | { mode: 'unconfigured' } | { mode: 'supabase'; client: AccountClient; project: string } {
@@ -172,7 +175,8 @@ function profileFromRow(row: ProfileRow, email?: string): AccountProfile {
   return {
     id: row.id,
     name: row.display_name,
-    initials: profileInitials(row.display_name),
+    initials: row.avatar_initials ?? profileInitials(row.display_name),
+    customInitials: row.avatar_initials ?? undefined,
     color: '#d7e3ca',
     email,
     birthDate: row.birth_date,
@@ -182,8 +186,7 @@ function profileFromRow(row: ProfileRow, email?: string): AccountProfile {
   };
 }
 
-function profileDetails(input: AccountProfileInput): ProfileDetails {
-  const details = prepareProfileDetails(input);
+function profileDetails(details: ReturnType<typeof prepareProfileDetails>): ProfileDetails {
   return {
     display_name: details.name,
     birth_date: details.birthDate,
@@ -193,16 +196,22 @@ function profileDetails(input: AccountProfileInput): ProfileDetails {
   };
 }
 
+function initialsColumnMissing(error?: { code: string } | null) {
+  return error?.code === '42703' || error?.code === 'PGRST204';
+}
+
 export async function readSupabaseProfile(client: AccountClient, user: Pick<User, 'id' | 'email'>, signal: AbortSignal) {
-  const { data, error } = await client.from('profiles').select(profileColumns).eq('id', user.id).abortSignal(signal).single();
-  if (error) throw new Error('Não foi possível carregar o teu perfil.');
+  const result = await client.from('profiles').select(profileColumns).eq('id', user.id).abortSignal(signal).single();
+  const { data, error } = initialsColumnMissing(result.error) && !signal.aborted
+    ? await client.from('profiles').select(baseProfileColumns).eq('id', user.id).abortSignal(signal).single() : result;
+  if (error || !data) throw new Error('Não foi possível carregar o teu perfil.');
   return profileFromRow(data, user.email);
 }
 
 export async function registerSupabaseAccount(client: AccountClient, input: AccountRegistrationInput) {
   const validation = validatePasswordStrength(input.password);
   if (validation) throw new Error(validation);
-  const details = profileDetails(input);
+  const details = profileDetails(prepareProfileDetails(input));
   const { error: schemaError } = await client.from('profiles').select('id').limit(0);
   // An anonymous account cannot read profiles. A missing table must stop signup before Auth writes a user.
   if (schemaError?.code === 'PGRST205' || schemaError?.code === '42P01') {
@@ -224,13 +233,18 @@ export async function registerSupabaseAccount(client: AccountClient, input: Acco
 export async function saveSupabaseProfile(
   client: AccountClient, profile: AccountProfile, input: AccountProfileInput, onSaved: (profile: AccountProfile) => void,
 ) {
-  const patch = profileDetails(input);
+  const details = prepareProfileDetails(input);
+  const patch = profileDetails(details);
   const email = normalizedEmail(input.email);
   const invalidEmail = getEmailError(email);
   if (invalidEmail) return invalidEmail;
 
-  const { data, error } = await client.from('profiles').update(patch).eq('id', profile.id).select(profileColumns).single();
-  if (error) return 'Não foi possível guardar os dados do perfil.';
+  const result = await client.from('profiles').update({ ...patch, avatar_initials: details.customInitials ?? null })
+    .eq('id', profile.id).select(profileColumns).single();
+  if (details.customInitials && initialsColumnMissing(result.error)) return 'Ainda não é possível guardar iniciais personalizadas.';
+  const { data, error } = initialsColumnMissing(result.error)
+    ? await client.from('profiles').update(patch).eq('id', profile.id).select(baseProfileColumns).single() : result;
+  if (error || !data) return 'Não foi possível guardar os dados do perfil.';
   onSaved(profileFromRow(data, profile.email));
 
   if (email === normalizedEmail(profile.email ?? '')) return undefined;

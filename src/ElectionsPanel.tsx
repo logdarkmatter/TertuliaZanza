@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CheckCircle2, Clock3, LockKeyhole, Vote } from 'lucide-react';
 import { canManageGroup, formatModel, governance, isGroupMember } from './domain';
@@ -196,7 +196,7 @@ function Ballot({ group, actorId, actions, election }: {
   }
 
   return (
-    <article className="gv-card gv-card--ballot">
+    <article className="gv-card gv-card--ballot gv-notice-target" id={`election-${election.id}`} tabIndex={-1}>
       <div className="gv-card__heading">
         <div className="gv-card__title-row"><h3>{getElectionTitle(election)}</h3><span className="gv-tag gv-tag--active">{expired ? 'A apurar' : 'Aberta'}</span></div>
         <p>Aberta a {displayDate(election.openedAt)} · {election.eligibleCount ?? election.eligibleVoterIds.length} membros elegíveis</p>
@@ -249,7 +249,7 @@ function ElectionResult({ election, actorId, expanded }: { election: Election; a
   const voteCount = election.options.reduce((total, option) => total + (election.tally[option.id] ?? 0), 0);
   const winner = election.options.find((option) => option.id === election.winnerId);
   return (
-    <details className="gv-card gv-card--fold" open={expanded || undefined}>
+    <details className="gv-card gv-card--fold gv-notice-target" id={`election-${election.id}`} tabIndex={-1} open={expanded || undefined}>
       <summary className="gv-summary">
         <strong>{getElectionTitle(election)}</strong>
         <span className={`gv-tag ${election.status === 'applied' ? 'gv-tag--active' : ''}`}>{election.status === 'applied' ? 'Aprovada' : 'Sem alteração'}</span>
@@ -267,11 +267,9 @@ function ElectionResult({ election, actorId, expanded }: { election: Election; a
   );
 }
 
-export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref }: GroupFeatureProps & {
-  shared?: SharedElections; councilHref: string;
+export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, noticeId }: GroupFeatureProps & {
+  shared?: SharedElections; councilHref: string; noticeId?: string;
 }) {
-  if (!isGroupMember(group, actor.id)) return null;
-
   const actions: ElectionActions = shared?.actions ?? {
     propose: (draft) => onUpdate((next) => proposeElection(next, actor.id, draft), 'Proposta registada.'),
     support: (id) => onUpdate((next) => supportElectionProposal(next, actor.id, id), 'Apoio registado.'),
@@ -286,17 +284,27 @@ export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref }: 
   const past = elections.filter((item) => item.status !== 'open');
   const presidentialElectionAt = shared?.data?.presidentialElectionAt;
   const termStartedAt = shared?.data?.presidentialTermStartedAt;
+  const linkedStatus = noticeId === 'presidential-term' && presidentialElectionAt ? 'term' : elections.find(({ id }) => id === noticeId)?.status;
+  useEffect(() => {
+    if (!noticeId || !linkedStatus) return;
+    const linked = document.getElementById(`election-${noticeId}`);
+    linked?.focus({ preventScroll: true });
+    linked?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, linkedStatus]);
+
+  if (!isGroupMember(group, actor.id)) return null;
   const results = past.length > 0 && (
     <section className="gv-list" aria-label="Resultados das eleições" aria-live="polite">
       <h3>Resultados das eleições</h3>
-      {past.map((election, index) => <ElectionResult key={election.id} election={election} actorId={actor.id} expanded={!open && index === 0} />)}
+      {past.map((election, index) => <ElectionResult key={election.id} election={election} actorId={actor.id}
+        expanded={election.id === noticeId || (!noticeId && !open && index === 0)} />)}
     </section>
   );
 
   return (
     <section className="gv-panel" aria-labelledby="gv-election-title">
       <div className="gv-heading"><Vote size={24} aria-hidden="true" /><div><h2 id="gv-election-title">Eleições</h2><p>A votação abre com o apoio de pelo menos 75% dos membros. Para ser aprovada, uma opção precisa de mais de metade dos votos secretos expressos.</p></div></div>
-      {termStartedAt && presidentialElectionAt ? <div className="gv-card gv-card__heading">
+      {termStartedAt && presidentialElectionAt ? <div className="gv-card gv-card__heading gv-notice-target" id="election-presidential-term" tabIndex={-1}>
         <h3>Mandato presidencial de 12 meses</h3>
         <p>Início em <time dateTime={termStartedAt}>{displayDate(termStartedAt)}</time>. A votação regular pode abrir a partir de{' '}
           <time dateTime={presidentialElectionAt}>{displayDate(presidentialElectionAt)}</time> (Lisboa).</p>

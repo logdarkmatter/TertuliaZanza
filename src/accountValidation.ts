@@ -1,4 +1,4 @@
-import { getAgeFromBirthDate, getEmailError } from './accounts';
+import { getAgeFromBirthDate, getEmailError, getInitialsError } from './accounts';
 import type { AccountProfileInput } from './accounts';
 import { getNationalityCode } from './nationalities';
 import { validatePasswordStrength } from './passwords';
@@ -10,6 +10,7 @@ export function getProfileInputErrors(input: AccountProfileInput) {
   const birthDate = input.birthDate.trim();
   return {
     name: input.name.trim() ? undefined : 'Escreve o teu nome.',
+    customInitials: getInitialsError(input.customInitials),
     email: getEmailError(input.email),
     birthDate: !birthDate ? 'Indica a tua data de nascimento.'
       : getAgeFromBirthDate(birthDate) === undefined ? 'Escolhe uma data de nascimento válida.' : undefined,

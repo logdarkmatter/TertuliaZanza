@@ -153,7 +153,6 @@
 .tz-executive__appointments, .tz-executive__form { display: grid; gap: .6rem; min-width: 0; }
 .tz-executive__appointment-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; align-items: end; }
 .tz-executive__remove-office { padding-inline: .7rem; color: var(--danger); }
-.tz-executive__council-link { margin-bottom: .65rem; color: var(--accent); text-decoration: underline; font-size: .9rem; }
 .tz-executive__form { align-content: start; }
 .tz-executive__form > button { justify-self: start; }
 .tz-executive__form > button:disabled { opacity: .58; cursor: default; }

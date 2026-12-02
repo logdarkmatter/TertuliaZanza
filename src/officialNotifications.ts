@@ -7,7 +7,9 @@ export type OfficialNotification = {
   kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'expulsion-open' | 'expulsion-result'
     | 'motion-support' | 'confidence-open' | 'censure-open' | 'confidence-result' | 'censure-result'
     | 'constitution-open' | 'constitution-result' | 'admission-vote' | 'admission-president' | 'admission-king'
-    | 'admission-approved' | 'admission-rejected' | 'member-joined';
+    | 'admission-approved' | 'admission-rejected' | 'member-joined'
+    | 'presidential-term-ending' | 'presidential-election-open' | 'presidential-election-result'
+    | 'council-election-open' | 'council-election-result';
   groupId: string;
   groupName: string;
   contentId: string;
@@ -37,6 +39,11 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   'admission-approved': { label: 'Pedido de entrada aprovado', section: 'admissions' },
   'admission-rejected': { label: 'Pedido de entrada rejeitado', section: 'admissions' },
   'member-joined': { label: 'Novo membro no grupo', section: 'members' },
+  'presidential-term-ending': { label: 'Mandato presidencial a terminar', section: 'elections' },
+  'presidential-election-open': { label: 'Eleição presidencial aberta', section: 'elections' },
+  'presidential-election-result': { label: 'Resultado da eleição presidencial', section: 'elections' },
+  'council-election-open': { label: 'Votação do Conselho Zanza aberta', section: 'executive/council' },
+  'council-election-result': { label: 'Resultado da votação do Conselho Zanza', section: 'executive/council' },
 };
 
 export function getOfficialNotificationLink(notice: OfficialNotification) {
@@ -79,7 +86,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      let { data, error } = await client.rpc('tz_official_notifications_with_admissions').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_elections').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications_with_admissions').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && error?.code === 'PGRST202') {
         ({ data, error } = await client.rpc('tz_official_notifications_with_motions').abortSignal(request.signal));
       }

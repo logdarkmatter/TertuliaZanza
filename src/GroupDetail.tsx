@@ -7,6 +7,7 @@ import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { GroupAnthem } from './GroupAnthem';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
 import type { AccountClient } from './supabase';
+import { AvatarInitials } from './ProfileAvatar';
 import './detail.css';
 
 type GroupDetailProps = {
@@ -30,7 +31,9 @@ export function GroupMemberList({ members, actorId, noticeId }: { members: Perso
       {members.map((member) => (
         <li key={member.id} id={member.id === noticeId ? `group-member-${member.id}` : undefined}
           className={member.id === noticeId ? 'gv-notice-target' : undefined} tabIndex={member.id === noticeId ? -1 : undefined}>
-          <span className="group-detail__avatar" style={{ backgroundColor: member.color }} aria-hidden="true">{member.initials}</span>
+          <span className="group-detail__avatar" style={{ backgroundColor: member.color }} aria-hidden="true">
+            <AvatarInitials initials={member.initials} />
+          </span>
           <span>{member.name} {member.id === actorId && <small>(tu)</small>}</span>
         </li>
       ))}

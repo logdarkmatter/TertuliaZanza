@@ -50,13 +50,14 @@ function CouncilBallot({ nominee, canVote, busy, onVote }: {
   );
 }
 
-function CouncilHistory({ elections }: { elections: CouncilElection[] }) {
+function CouncilHistory({ elections, noticeId }: { elections: CouncilElection[]; noticeId?: string }) {
   return (
     <section className="gv-list" aria-label="Histórico do Conselho Zanza">
       <h3>Histórico do Conselho Zanza</h3>
       {elections.length === 0 && <p className="gv-card gv-muted">Ainda não há resultados.</p>}
       {elections.map((election, index) => (
-        <details key={election.id} className="gv-card gv-card--fold" open={index === 0 || undefined}>
+        <details key={election.id} className="gv-card gv-card--fold gv-notice-target" id={`council-election-${election.id}`}
+          tabIndex={-1} open={election.id === noticeId || (!noticeId && index === 0) || undefined}>
           <summary className="gv-summary"><strong>Apuramento de{' '}
             <time dateTime={election.closedAt}>{dateFormat.format(new Date(election.closedAt!))}</time></strong></summary>
           <div className="gv-fold__body">
@@ -76,8 +77,8 @@ function CouncilHistory({ elections }: { elections: CouncilElection[] }) {
   );
 }
 
-export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
-  group: Group; client?: AccountClient; onRefreshGroup?: () => Promise<void>;
+export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
+  group: Group; client?: AccountClient; onRefreshGroup?: () => Promise<void>; noticeId?: string;
 }) {
   const [state, setState] = useState<ZanzaCouncilState>();
   const [loadError, setLoadError] = useState(false);
@@ -89,7 +90,9 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
   const groupId = group.id;
   const revision = group.executiveRevision;
   const presidentId = getGroupLeaderId(group);
-  const active = state?.elections.find(({ closedAt }) => !closedAt);
+  const active = group.model === 'presidential' ? state?.elections.find(({ closedAt }) => !closedAt) : undefined;
+  const linked = state?.elections.find(({ id }) => id === noticeId);
+  const linkedStatus = linked?.closedAt ?? (linked && active?.id === linked.id ? 'open' : undefined);
   const closesAt = active?.closesAt;
   const availableSeats = state?.seats.filter(({ available }) => available) ?? [];
   const nomination = Object.fromEntries(availableSeats.flatMap(({ id }) => nominees[id] ? [[id, nominees[id]]] : []));
@@ -140,6 +143,13 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
     const timer = window.setTimeout(() => void refresh(), delay + 250);
     return () => window.clearTimeout(timer);
   }, [closesAt, refresh]);
+
+  useEffect(() => {
+    if (!noticeId || !linkedStatus) return;
+    const target = document.getElementById(`council-election-${noticeId}`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, linkedStatus]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return false;
@@ -208,7 +218,8 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
           </dl>}
       </section>}
 
-      {active && <section className="gv-list" aria-label="Votação do Conselho">
+      {active && <section className="gv-list gv-notice-target" aria-label="Votação do Conselho"
+        id={`council-election-${active.id}`} tabIndex={-1}>
         <h3>Votação aberta</h3>
         <p className="gv-muted">Até <time dateTime={active.closesAt}>{dateFormat.format(new Date(active.closesAt))}</time> (Lisboa).</p>
         {!active.eligible && <p className="gv-muted">O teu perfil entrou depois da abertura. Podes acompanhar o resultado.</p>}
@@ -247,7 +258,7 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
           </label>
           <button type="submit" className="button button--primary gv-action" disabled={busy || !canSubmit}>Abrir votação</button>
         </form>}
-      {state && <CouncilHistory elections={state.elections.filter(({ closedAt }) => closedAt)} />}
+      {state && <CouncilHistory elections={state.elections.filter(({ closedAt }) => closedAt)} noticeId={noticeId} />}
     </section>
   );
 }

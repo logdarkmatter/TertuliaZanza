@@ -4,11 +4,12 @@ import { LogOut } from 'lucide-react';
 import { BioField, BirthDateField, FieldError, FieldLabel, GenderField, NationalityField, PasswordField } from './AccountFields';
 import { getNewPasswordError, getPasswordConfirmationError, getProfileInputErrors, useAccountValidation } from './accountValidation';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput } from './accounts';
+import { profileInitials } from './accounts';
 import type { Group } from './domain';
 import { getCover } from './domain';
 import { getNationalityCode } from './nationalities';
 import { incorrectCurrentPasswordMessage } from './passwords';
-import { AvatarImage, ProfileAvatarActions } from './ProfileAvatar';
+import { AvatarImage, AvatarInitials, ProfileAvatarActions } from './ProfileAvatar';
 import './account.css';
 
 type ProfileSaveResult = string | undefined | { notice: string };
@@ -31,12 +32,16 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
   const [notice, setNotice] = useState<string>();
   const [pending, setPending] = useState(false);
   const nameId = useId();
+  const initialsId = useId();
   const emailId = useId();
   const nameErrorId = `${nameId}-error`;
   const emailErrorId = `${emailId}-error`;
   const emailHintId = `${emailId}-hint`;
+  const initialsErrorId = `${initialsId}-error`;
+  const initialsHintId = `${initialsId}-hint`;
   const fields = draft ?? {
     name: profile.name,
+    customInitials: profile.customInitials ?? '',
     email: profile.email ?? '',
     bio: profile.bio ?? '',
     birthDate: profile.birthDate ?? '',
@@ -46,6 +51,7 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
   const fieldErrors = getProfileInputErrors(fields);
   const validation = useAccountValidation(fieldErrors);
   const nameField = validation.field('name');
+  const initialsField = validation.field('customInitials');
   const emailField = validation.field('email');
   const emailDescriptions = [!isDemo ? emailHintId : undefined, emailField.error ? emailErrorId : undefined].filter(Boolean).join(' ');
   const valid = !Object.values(fieldErrors).some(Boolean);
@@ -90,6 +96,16 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
               aria-invalid={nameField.error ? true : undefined} aria-describedby={nameField.error ? nameErrorId : undefined}
               onBlur={nameField.onBlur} onChange={(event) => updateField('name', event.target.value)} />
             <FieldError id={nameErrorId} error={nameField.error} />
+          </div>
+          <div className="account-form__field">
+            <FieldLabel htmlFor={initialsId}>Iniciais do perfil</FieldLabel>
+            <input id={initialsId} type="text" name="customInitials" autoComplete="off" autoCapitalize="characters"
+              maxLength={8} placeholder={profileInitials(fields.name)} value={fields.customInitials ?? ''}
+              aria-invalid={initialsField.error ? true : undefined}
+              aria-describedby={initialsField.error ? `${initialsHintId} ${initialsErrorId}` : initialsHintId}
+              onBlur={initialsField.onBlur} onChange={(event) => updateField('customInitials', event.target.value)} />
+            <FieldError id={initialsErrorId} error={initialsField.error} />
+            <p className="account-form__hint" id={initialsHintId}>Até quatro letras. Deixa em branco para usar as iniciais do primeiro e último nome.</p>
           </div>
           <div className="account-form__field">
             <FieldLabel htmlFor={emailId} required>E-mail</FieldLabel>
@@ -196,7 +212,7 @@ export function AccountProfilePage({ profile, groups, hasPassword, isDemo = true
     <div className="account-profile">
       <header className="account-profile__header">
         <span className="account-profile__avatar" style={{ backgroundColor: profile.color }} aria-hidden="true">
-          {profile.initials}
+          <AvatarInitials initials={profile.initials} />
           <AvatarImage url={avatarUrl} />
         </span>
         <div>

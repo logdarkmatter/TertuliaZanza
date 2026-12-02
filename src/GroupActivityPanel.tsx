@@ -15,6 +15,7 @@ import { getShareUrl } from './share';
 import type { HostedCalendarActions } from './sharedCalendars';
 import type { AccountClient } from './supabase';
 import { getDemoOfficialNotifications, getOfficialNotificationLink, useOfficialNotifications } from './officialNotifications';
+import { AvatarInitials } from './ProfileAvatar';
 import './activity.css';
 
 const calendarDate = new Intl.DateTimeFormat('pt-PT', {
@@ -95,7 +96,7 @@ function EventAttendees({ group, event, expanded }: { group: Group; event: Group
         <ul className="activity-event-attendees" role="list" aria-label="Participantes confirmados">
           {attendees.map((person) => (
             <li key={person.id}>
-              <span className="avatar" style={{ backgroundColor: person.color }} aria-hidden="true">{person.initials}</span>
+              <span className="avatar" style={{ backgroundColor: person.color }} aria-hidden="true"><AvatarInitials initials={person.initials} /></span>
               <span>{person.name}</span>
             </li>
           ))}

@@ -9,6 +9,7 @@ import type { ExecutiveSnapshot } from './governance';
 import { GroupConfirmationDialog } from './GroupDialogs';
 import { ZanzaCouncilPanel } from './ZanzaCouncilPanel';
 import type { AccountClient } from './supabase';
+import { AvatarInitials } from './ProfileAvatar';
 import './executive.css';
 
 type ExecutivePanelProps = GroupFeatureProps & {
@@ -17,6 +18,7 @@ type ExecutivePanelProps = GroupFeatureProps & {
   historyHref: string;
   councilHref: string;
   motionsHref: string;
+  noticeId?: string;
   onRefreshGroup?: () => Promise<void>;
   administrator?: boolean;
   onSaveExecutive?: (group: Group, success?: string) => Promise<string | undefined>;
@@ -84,7 +86,7 @@ function ChartBranch({ group, node, depth }: { group: Group; node: OfficeBranch;
   return (
     <li className="tz-org__branch">
       <div className={`tz-org__node${leader ? ' tz-org__node--leader' : ''}`}>
-        {person ? <span className="avatar" style={{ backgroundColor: person.color }} aria-hidden="true">{person.initials}</span> : null}
+        {person ? <span className="avatar" style={{ backgroundColor: person.color }} aria-hidden="true"><AvatarInitials initials={person.initials} /></span> : null}
         <div>
           <strong>{role.title}</strong>
           <span>{memberName(group, role.personId)}</span>
@@ -121,8 +123,8 @@ function managementLabel(group: Group) {
   return group.model === 'presidential' ? 'ministério' : 'lugar de conselheiro';
 }
 
-function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive, onHandover, councilHref, motionsHref, client }: GroupFeatureProps &
-  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive' | 'onHandover' | 'councilHref' | 'motionsHref' | 'client'>) {
+function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive, onHandover, motionsHref, client }: GroupFeatureProps &
+  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive' | 'onHandover' | 'motionsHref' | 'client'>) {
   const { delegateId, executiveStartedAt } = getGovernanceState(group);
   const canEdit = canEditExecutive(group, actor.id, administrator);
   const isPresidential = group.model === 'presidential';
@@ -208,9 +210,6 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
         <section className="tz-executive__card tz-executive__actions" aria-labelledby="tz-executive-offices" aria-busy={pending}>
           <div>
             <h3 id="tz-executive-offices">Cargos e titulares</h3>
-            {electedMinistries && isGroupMember(group, actor.id) && <p className="tz-executive__council-link">
-              <a href={councilHref}>Votar nos titulares do Conselho Zanza</a>
-            </p>}
             {offices.length ? (
               <div className="tz-executive__appointments">
                 {offices.map(({ role, index }) => (
@@ -379,7 +378,7 @@ function ExecutiveHistory({ group }: { group: Group }) {
   );
 }
 
-export function ExecutivePanel({ section, managementHref, historyHref, councilHref, motionsHref, client, onRefreshGroup, ...props }: ExecutivePanelProps) {
+export function ExecutivePanel({ section, managementHref, historyHref, councilHref, motionsHref, client, onRefreshGroup, noticeId, ...props }: ExecutivePanelProps) {
   const { group, actor, administrator = isPlatformAdmin(actor.id) } = props;
   const [history, setHistory] = useState<{ startedAt: string; history: ExecutiveSnapshot[] }>();
   const [historyError, setHistoryError] = useState(false);
@@ -397,6 +396,7 @@ export function ExecutivePanel({ section, managementHref, historyHref, councilHr
   }, [client, groupId, revision]);
   if (!isGroupMember(group, actor.id) && !administrator) return null;
   const canSeeCouncil = group.model === 'presidential' && isGroupMember(group, actor.id);
+  const linkedCouncilHistory = Boolean(noticeId && isGroupMember(group, actor.id));
   const currentGroup = history ? {
     ...group, governance: { ...getGovernanceState(group), executiveStartedAt: history.startedAt, history: history.history },
   } : group;
@@ -416,10 +416,10 @@ export function ExecutivePanel({ section, managementHref, historyHref, councilHr
         ? historyError ? <p className="tz-executive__error" role="alert">Não foi possível carregar o histórico.</p>
           : client && !history ? <p role="status">A carregar o histórico…</p> : <ExecutiveHistory group={currentGroup} />
         : section === 'council'
-          ? canSeeCouncil ? <ZanzaCouncilPanel group={group} client={client} onRefreshGroup={onRefreshGroup} /> :
+          ? canSeeCouncil || linkedCouncilHistory ? <ZanzaCouncilPanel group={group} client={client} onRefreshGroup={onRefreshGroup} noticeId={noticeId} /> :
             <p className="tz-executive__muted">O Conselho Zanza está disponível nos grupos presidenciais.</p>
           : <ExecutiveManagement key={`${group.id}:${group.model}:${actor.id}`} {...props} group={currentGroup}
-            client={client} councilHref={councilHref} motionsHref={motionsHref} />}
+            client={client} motionsHref={motionsHref} />}
     </section>
   );
 }

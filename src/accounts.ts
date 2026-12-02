@@ -5,6 +5,7 @@ import { getNationalityCode } from './nationalities';
 export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
 
 export type AccountProfile = Person & {
+  customInitials?: string;
   email?: string;
   bio?: string;
   birthDate?: string;
@@ -21,6 +22,7 @@ export type AccountProfileInput = {
   birthDate: string;
   gender: Gender | '';
   nationality: string;
+  customInitials?: string;
 };
 export type AccountRegistrationInput = AccountProfileInput & { password: string };
 export type AccountPasswordInput = { currentPassword: string; newPassword: string };
@@ -64,10 +66,19 @@ function validatedEmail(state: State, email: string, accountId?: string): string
 }
 
 export function profileInitials(name: string): string {
-  const words = name.split(/\s+/);
-  const first = Array.from(words[0])[0];
+  const words = name.trim().split(/\s+/);
+  const first = Array.from(words[0])[0] ?? '';
   const last = words.length > 1 ? Array.from(words[words.length - 1])[0] : '';
   return `${first}${last}`.toLocaleUpperCase('pt-PT');
+}
+
+function normalizedInitials(value?: string) {
+  return value?.trim().toLocaleUpperCase('pt-PT').normalize('NFC') || undefined;
+}
+
+export function getInitialsError(value?: string) {
+  const initials = normalizedInitials(value);
+  if (initials && !/^\p{L}{1,4}$/u.test(initials)) return 'Escreve até quatro letras.';
 }
 
 function isGender(value: unknown): value is Gender {
@@ -91,6 +102,7 @@ export function isAccountProfile(value: unknown): value is StoredAccount {
   const profile = value as Record<string, unknown>;
   return ['id', 'name', 'initials', 'color'].every((key) => typeof profile[key] === 'string') &&
     ['email', 'bio', 'birthDate', 'nationality'].every((key) => profile[key] === undefined || typeof profile[key] === 'string') &&
+    (profile.customInitials === undefined || (typeof profile.customInitials === 'string' && !getInitialsError(profile.customInitials))) &&
     (profile.gender === undefined || isGender(profile.gender)) &&
     (profile.credential === undefined || isCredential(profile.credential));
 }
@@ -120,19 +132,22 @@ function validatedNationality(value: string): string {
   return nationality;
 }
 
-export function prepareProfileDetails(input: Pick<AccountProfileInput, 'name' | 'birthDate' | 'gender' | 'nationality' | 'bio'>) {
+export function prepareProfileDetails(input: Pick<AccountProfileInput, 'name' | 'birthDate' | 'gender' | 'nationality' | 'bio' | 'customInitials'>) {
+  const initialsError = getInitialsError(input.customInitials);
+  if (initialsError) throw new Error(initialsError);
   return {
     name: normalizedName(input.name),
     birthDate: validatedBirthDate(input.birthDate),
     gender: validatedGender(input.gender),
     nationality: validatedNationality(input.nationality),
     bio: input.bio.trim() || undefined,
+    customInitials: normalizedInitials(input.customInitials),
   };
 }
 
 function publicProfile(account: StoredAccount): AccountProfile {
-  const { email, bio, birthDate, gender, nationality } = account;
-  return { ...toPerson(account), email, bio, birthDate, gender, nationality };
+  const { email, bio, birthDate, gender, nationality, customInitials } = account;
+  return { ...toPerson(account), email, bio, birthDate, gender, nationality, customInitials };
 }
 
 export function getAccountProfile(state: State, actor: Person): AccountProfile {
@@ -218,7 +233,7 @@ export async function registerAccount(
   const account: StoredAccount = {
     id: crypto.randomUUID(),
     ...details,
-    initials: profileInitials(details.name),
+    initials: details.customInitials ?? profileInitials(details.name),
     color: '#d7e3ca',
     email,
     credential,
@@ -232,7 +247,7 @@ export function updateAccountProfile(state: State, actor: Person, input: Account
   const profile: AccountProfile = {
     ...previous,
     ...details,
-    initials: profileInitials(details.name),
+    initials: details.customInitials ?? profileInitials(details.name),
     email: validatedEmail(state, input.email, actor.id),
   };
   const credential = state.profiles?.find((entry) => entry.id === actor.id)?.credential;

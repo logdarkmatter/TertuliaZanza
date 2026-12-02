@@ -5,6 +5,7 @@ import { decideAdmission, getAdmissionProgress, getApplicantRequest, requiresAdm
 import type { AdmissionRequest } from './admissions';
 import { getGroupLeaderId, isGroupMember } from './domain';
 import type { Group, GroupFeatureProps } from './domain';
+import { AvatarInitials } from './ProfileAvatar';
 import './admissions.css';
 
 const requestDateTime = new Intl.DateTimeFormat('pt-PT', {
@@ -62,7 +63,9 @@ function PendingRequest({ group, actor, onUpdate, request, onVote, onDecide }: G
     <article className="admission-request admission-notice-target" id={`admission-${request.id}`} tabIndex={-1}>
       <header className="admission-request__header">
         <div className="admission-request__person">
-          <span className="avatar avatar--profile" style={{ backgroundColor: request.applicant.color }} aria-hidden="true">{request.applicant.initials}</span>
+          <span className="avatar avatar--profile" style={{ backgroundColor: request.applicant.color }} aria-hidden="true">
+            <AvatarInitials initials={request.applicant.initials} />
+          </span>
           <div>
             <h3>{request.applicant.name}</h3>
             <p>Pedido em <RequestTime value={request.requestedAt} /></p>

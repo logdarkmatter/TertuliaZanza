@@ -2,6 +2,10 @@ import { useRef, useState } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { avatarAcceptedFormats } from './accountAvatar';
 
+export function AvatarInitials({ initials }: { initials: string }) {
+  return <span className="avatar-initials" data-compact={Array.from(initials).length > 2 || undefined}>{initials}</span>;
+}
+
 export function AvatarImage({ url }: { url?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   if (!url || failedUrl === url) return null;
