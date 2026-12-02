@@ -57,6 +57,7 @@ function AgendaPollForm({ client, groupId, event, events, onSaved, onCancel }: {
   const [options, setOptions] = useState(() => [emptyOption(), emptyOption()]);
   const [duration, setDuration] = useState('24');
   const [selectedEvent, setSelectedEvent] = useState(event?.id ?? '');
+  const eventFieldId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const labels = options.map(({ label }) => label.trim());
@@ -102,13 +103,13 @@ function AgendaPollForm({ client, groupId, event, events, onSaved, onCancel }: {
         onClick={() => setOptions((previous) => [...previous, emptyOption()])}><Plus size={16} aria-hidden="true" /> Adicionar opção</button>}
       <div className="gv-form__columns">
         <PollField label="Prazo (horas)" numeric value={duration} onChange={setDuration} {...validation.field('duration')} />
-        {!event && <label className="gv-field"><span>Evento (opcional)</span>
-          <select value={selectedEvent} onChange={(change) => setSelectedEvent(change.target.value)}>
+        {!event && <div className="gv-field"><FieldLabel htmlFor={eventFieldId}>Evento (opcional)</FieldLabel>
+          <select id={eventFieldId} value={selectedEvent} onChange={(change) => setSelectedEvent(change.target.value)}>
             <option value="">Sem evento associado</option>
             {events.filter(({ cancelled }) => !cancelled).map(({ id, title, date }) =>
               <option value={id} key={id}>{title} · {date}</option>)}
           </select>
-        </label>}
+        </div>}
       </div>
     </fieldset>
     {error && <p className="gv-error" role="alert">{error}</p>}
