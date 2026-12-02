@@ -427,11 +427,12 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
   );
 }
 
-function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, client, sharedCalendar, sharedElections,
+function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, saveTerm, client, sharedCalendar, sharedElections,
   administrator, isHosted, legacyDecrees, legacyConstitution, refreshGroups, ...props }: GroupFeatureProps & {
   section: GroupSection; eventId?: string; noticeId?: string; invitation?: ReactNode; admission?: HostedAdmission;
   saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
   handover?: (successorId: string) => Promise<string | undefined>;
+  saveTerm?: (months: number) => Promise<string | undefined>;
   client?: AccountClient;
   sharedCalendar?: HostedCalendarActions;
   sharedElections?: SharedElections;
@@ -462,7 +463,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
     case 'executive':
     case 'executive-history':
     case 'executive-council':
-      return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}
+      return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover} onSaveTerm={saveTerm}
         section={section === 'executive' ? 'management' : section === 'executive-council' ? 'council' : 'history'}
         managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')}
         councilHref={groupLink(props.group, 'executive-council')} motionsHref={groupLink(props.group, 'motions')}
@@ -566,7 +567,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const electionGroup = account && activeActor && route.page === 'group'
     ? state.groups.find((entry) => entry.id === route.id && !entry.archived && isGroupMember(entry, activeActor.id))
     : undefined;
-  const sharedElections = useSharedElections(account?.client, electionGroup?.id, electionGroup?.executiveRevision, refresh);
+  const sharedElections = useSharedElections(account?.client, electionGroup?.id, electionGroup?.executiveRevision, refresh, electionGroup?.termMonths);
   const { theme, toggleTheme, themePending } = useAccountTheme({
     accountKey: account ? `${account.storageKey}:theme` : activeActor ? `tertulia:theme:demo:${activeActor.id}` : undefined,
     remoteTheme: account?.theme,
@@ -998,6 +999,9 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
                   handover={account ? (successorId) => updateSharedGroup(account.client.rpc('tz_handover_group', {
                     p_group_id: visibleGroup.id, p_successor_id: successorId, p_expected_revision: visibleGroup.executiveRevision ?? 0,
                   }), 'Cargo passado. Já podes sair pela Visão geral.') : undefined}
+                  saveTerm={account ? (months) => updateSharedGroup(account.client.rpc('tz_update_group_term_months', {
+                    p_group_id: visibleGroup.id, p_term_months: months,
+                  }), 'Duração atualizada.') : undefined}
                   invitation={joined && route.section === 'admissions' ? (
                     <GroupInviteCard group={visibleGroup} onCopy={copyCode} onCopyInviteLink={copyInviteLink}
                       inviteLinkFallback={inviteFallback && inviteFallback.code === visibleGroup.code ? inviteFallback.url : undefined} />

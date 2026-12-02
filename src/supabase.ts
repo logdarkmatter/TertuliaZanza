@@ -73,6 +73,7 @@ type Database = {
       tz_handover_group: { Args: GroupIdentifier & { p_successor_id: string; p_expected_revision: number }; Returns: undefined };
       tz_group_handover_history: { Args: GroupIdentifier; Returns: { startedAt: string; history: ExecutiveSnapshot[] } };
       tz_group_elections: { Args: GroupIdentifier; Returns: SharedElectionState };
+      tz_update_group_term_months: { Args: GroupIdentifier & { p_term_months: number }; Returns: undefined };
       tz_propose_election: { Args: GroupIdentifier & { p_draft: ElectionDraft }; Returns: undefined };
       tz_support_election: { Args: GroupIdentifier & { p_election_id: string }; Returns: undefined };
       tz_withdraw_election: { Args: GroupIdentifier & { p_election_id: string }; Returns: undefined };
@@ -95,6 +96,7 @@ type Database = {
       tz_official_notifications_with_motions: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_admissions: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_elections: { Args: Record<never, never>; Returns: OfficialNotification[] };
+      tz_official_notifications_with_term_settings: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;

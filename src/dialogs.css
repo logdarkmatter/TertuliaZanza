@@ -97,7 +97,8 @@ body:has(.td-dialog[open]) { overflow: hidden; }
 .td-choices legend { font-size: .94rem; font-weight: 700; }
 
 .td-field > input,
-.td-field > textarea {
+.td-field > textarea,
+.td-field > select {
   box-sizing: border-box;
   width: 100%;
   min-height: 2.8rem;
@@ -245,7 +246,7 @@ body:has(.td-dialog[open]) { overflow: hidden; }
 :root[data-theme='dark'] .td-dialog__icon { background: #46391f; color: #ffe4a0; }
 :root[data-theme='dark'] .td-dialog__icon-button:hover { background: var(--hover-bg); }
 
-:root[data-theme='dark'] :is(.td-field > input, .td-field > textarea, .td-choice, .td-upload) {
+:root[data-theme='dark'] :is(.td-field > input, .td-field > textarea, .td-field > select, .td-choice, .td-upload) {
   background: var(--control-bg);
   border-color: var(--control-line);
 }

@@ -9,6 +9,15 @@ import { createDemoRules, createRules, isGroupRules, type GroupRules } from './r
 export type Model = 'assembly' | 'monarchy' | 'presidential';
 export type Visibility = 'public' | 'private';
 export const maximumGroupOffices = 4;
+export const maximumGroupTermMonths = 12;
+
+export function isGroupTermMonths(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= maximumGroupTermMonths;
+}
+
+export function formatGroupTermMonths(months: number): string {
+  return months === 1 ? '1 mês' : `${months} meses`;
+}
 
 export function getGroupOfficeLimitMessage(model: Model): string {
   return model === 'monarchy' ? `O rei pode ter até ${maximumGroupOffices} conselheiros.`
@@ -44,6 +53,7 @@ export type Group = {
   memberCount?: number;
   roles: Role[];
   executiveRevision?: number;
+  termMonths?: number;
   code?: string;
   location?: string;
   event?: { title: string; date: string; location: string };
@@ -76,6 +86,7 @@ export type GroupInput = {
   flag?: string;
   anthem?: string;
   offices: string[];
+  termMonths?: number;
   initialDecrees?: { title: string; text: string }[];
   initialConstitution?: string;
 };
@@ -366,6 +377,7 @@ function isStoredGroup(value: unknown): value is Group {
   if (value.model !== 'assembly' && value.model !== 'monarchy' && value.model !== 'presidential') return false;
   if (!hasOptionalText(value, ['photo', 'flag', 'anthem', 'code', 'location', 'createdAt'])) return false;
   if (value.archived !== undefined && typeof value.archived !== 'boolean') return false;
+  if (value.termMonths !== undefined && !isGroupTermMonths(value.termMonths)) return false;
   if (!Array.isArray(value.members) || !value.members.every((member) => (
     isRecord(member) && hasText(member, ['id', 'name', 'initials', 'color'])
   ))) return false;
@@ -497,6 +509,9 @@ export function createGroup(state: State, input: GroupInput, actor: Person = cur
 
   const roles: Role[] = [];
   if (input.model !== 'assembly') {
+    if (input.termMonths !== undefined && !isGroupTermMonths(input.termMonths)) {
+      throw new Error('Escolhe uma duração entre 1 e 12 meses.');
+    }
     const offices = input.offices.map((office) => office.trim()).filter(Boolean);
     if (offices.length > maximumGroupOffices) throw new Error(getGroupOfficeLimitMessage(input.model));
     const presidential = input.model === 'presidential';
@@ -513,6 +528,7 @@ export function createGroup(state: State, input: GroupInput, actor: Person = cur
     description: input.description.trim(),
     visibility: input.visibility,
     model: input.model,
+    termMonths: input.model === 'assembly' ? undefined : input.termMonths ?? maximumGroupTermMonths,
     cover: coverImages[state.groups.length % coverImages.length],
     photo: input.photo,
     flag: input.flag,

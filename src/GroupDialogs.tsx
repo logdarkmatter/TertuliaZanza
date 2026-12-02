@@ -3,13 +3,14 @@ import type { FormEvent, ReactNode } from 'react';
 import { Archive, Crown, Globe2, KeyRound, Landmark, LockKeyhole, Plus, UsersRound, X } from 'lucide-react';
 import { FieldError, FieldLabel, RequiredMark } from './AccountFields';
 import { requiresAdmissionApproval } from './admissions';
-import { getGroupOfficeLimitMessage, governance, maximumGroupOffices } from './domain';
+import { getGroupOfficeLimitMessage, governance, maximumGroupOffices, maximumGroupTermMonths } from './domain';
 import type { GroupInput, Model, Visibility } from './domain';
 import { useFormValidation } from './formValidation';
 import { IdentityMediaFields, useIdentityMedia } from './IdentityMediaFields';
 import { constitutionTextLimit, decreeTextLimit, decreeTitleLimit } from './rules';
 import type { DecreeDraft } from './rules';
 import { RuleTextEditor } from './RuleTextEditor';
+import { GroupTermDurationField } from './GroupTermSettings';
 import type { AccountClient } from './supabase';
 import './dialogs.css';
 import './rules.css';
@@ -141,6 +142,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
   const [description, setDescription] = useState(initialDraft?.description ?? '');
   const [visibility, setVisibility] = useState<Visibility>(initialDraft?.visibility ?? 'private');
   const [model, setModel] = useState<Model>('presidential');
+  const [termMonths, setTermMonths] = useState(initialDraft?.termMonths ?? maximumGroupTermMonths);
   const [nominatePresident, setNominatePresident] = useState(false);
   const invitePresident = editing || Boolean(canInvitePresident && model === 'presidential' && nominatePresident);
   const [officeDrafts, setOfficeDrafts] = useState<Record<OfficeModel, OfficeDraft[]>>(() => ({
@@ -235,6 +237,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
       description: description.trim(),
       visibility,
       model,
+      termMonths: client && model !== 'assembly' ? termMonths : undefined,
       offices,
       ...identity,
       initialDecrees: decreeDrafts.map(({ title, text }) => ({ title, text })),
@@ -300,6 +303,8 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
                   : 'Quem tiver o código de convite pode aderir diretamente.')}
               </p>
             </fieldset>}
+
+            {client && model !== 'assembly' && <GroupTermDurationField model={model} months={termMonths} onChange={setTermMonths} className="td-field" />}
 
             {canInvitePresident && model === 'presidential' && (
               <fieldset className="td-choices">

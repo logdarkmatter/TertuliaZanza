@@ -7,6 +7,7 @@ import type { Group, GroupFeatureProps, Model, Role } from './domain';
 import { addOffice, appointOffice, delegateExecutive, getGovernanceState, handoverExecutive, isLeadershipRole, removeOffice } from './governance';
 import type { ExecutiveSnapshot } from './governance';
 import { GroupConfirmationDialog } from './GroupDialogs';
+import { GroupTermSettings } from './GroupTermSettings';
 import { ZanzaCouncilPanel } from './ZanzaCouncilPanel';
 import type { AccountClient } from './supabase';
 import { AvatarInitials } from './ProfileAvatar';
@@ -23,6 +24,7 @@ type ExecutivePanelProps = GroupFeatureProps & {
   administrator?: boolean;
   onSaveExecutive?: (group: Group, success?: string) => Promise<string | undefined>;
   onHandover?: (successorId: string) => Promise<string | undefined>;
+  onSaveTerm?: (months: number) => Promise<string | undefined>;
   client?: AccountClient;
 };
 
@@ -123,8 +125,8 @@ function managementLabel(group: Group) {
   return group.model === 'presidential' ? 'ministério' : 'lugar de conselheiro';
 }
 
-function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive, onHandover, motionsHref, client }: GroupFeatureProps &
-  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive' | 'onHandover' | 'motionsHref' | 'client'>) {
+function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive, onHandover, onSaveTerm, motionsHref, client }: GroupFeatureProps &
+  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive' | 'onHandover' | 'onSaveTerm' | 'motionsHref' | 'client'>) {
   const { delegateId, executiveStartedAt } = getGovernanceState(group);
   const canEdit = canEditExecutive(group, actor.id, administrator);
   const isPresidential = group.model === 'presidential';
@@ -205,6 +207,8 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
         {client && isPresidential && leaderId === actor.id &&
           <div className="tz-executive__actions"><a className="button button--quiet" href={motionsHref}>Moção de confiança</a></div>}
       </section>
+
+      {onSaveTerm && <GroupTermSettings group={group} canEdit={canDelegate} onSave={onSaveTerm} />}
 
       {canEdit && group.model !== 'assembly' && (
         <section className="tz-executive__card tz-executive__actions" aria-labelledby="tz-executive-offices" aria-busy={pending}>

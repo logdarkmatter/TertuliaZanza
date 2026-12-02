@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CheckCircle2, Clock3, LockKeyhole, Vote } from 'lucide-react';
-import { canManageGroup, formatModel, governance, isGroupMember } from './domain';
+import { canManageGroup, formatGroupTermMonths, formatModel, governance, isGroupMember, maximumGroupTermMonths } from './domain';
 import type { Group, GroupFeatureProps, Model } from './domain';
 import {
   closeElection, defaultElectionDurationInMinutes, getElectionDeadline, getElectionSupport, getElectionTitle,
@@ -133,8 +133,8 @@ function ElectionProposalForm({ group, propose, presidentialRoster }: {
   );
 }
 
-function PendingElectionCard({ group, actorId, actions, proposal, presidentialElectionAt }: {
-  group: Group; actorId: string; actions: ElectionActions; proposal: ElectionProposal; presidentialElectionAt?: string;
+function PendingElectionCard({ group, actorId, actions, proposal, regularElectionAt }: {
+  group: Group; actorId: string; actions: ElectionActions; proposal: ElectionProposal; regularElectionAt?: string;
 }) {
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -155,8 +155,8 @@ function PendingElectionCard({ group, actorId, actions, proposal, presidentialEl
         {proposal.automatic && <p>Eleição de substituição após uma moção.</p>}
         <p>{supportCount} de {requiredCount} apoios necessários · {memberCount} {memberCount === 1 ? 'membro' : 'membros'}</p>
         <progress className="election-support__progress" aria-label="Apoios necessários para abrir a votação" value={supportCount} max={requiredCount} />
-        {proposal.regularPresidential && presidentialElectionAt && Date.parse(presidentialElectionAt) > Date.now() &&
-          <p>Com apoios suficientes, a votação abre a partir de <time dateTime={presidentialElectionAt}>{displayDate(presidentialElectionAt)}</time> (Lisboa).</p>}
+        {(proposal.regularPresidential || proposal.regularRoyal) && regularElectionAt && Date.parse(regularElectionAt) > Date.now() &&
+          <p>Com apoios suficientes, a votação abre a partir de <time dateTime={regularElectionAt}>{displayDate(regularElectionAt)}</time> (Lisboa).</p>}
         {proposal.purpose === 'leadership' && !proposal.regularPresidential &&
           <p>Candidatos <strong>{proposal.options.filter((option) => option.personId).map((option) => option.label).join(', ')}</strong></p>}
         {proposal.proposedLeaderId && <p>Primeiro titular proposto <strong>{getMemberName(group, proposal.proposedLeaderId)}</strong></p>}
@@ -282,9 +282,11 @@ export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, no
   const { elections, electionProposal } = shared ? shared.data ?? { elections: [], electionProposal: undefined } : getGovernanceState(group);
   const open = elections.find((item) => item.status === 'open');
   const past = elections.filter((item) => item.status !== 'open');
-  const presidentialElectionAt = shared?.data?.presidentialElectionAt;
-  const termStartedAt = shared?.data?.presidentialTermStartedAt;
-  const linkedStatus = noticeId === 'presidential-term' && presidentialElectionAt ? 'term' : elections.find(({ id }) => id === noticeId)?.status;
+  const regularElectionAt = shared?.data?.regularElectionAt ?? shared?.data?.presidentialElectionAt;
+  const termStartedAt = shared?.data?.termStartedAt ?? shared?.data?.presidentialTermStartedAt;
+  const termMonths = shared?.data?.termMonths ?? group.termMonths ?? maximumGroupTermMonths;
+  const termNotice = group.model === 'monarchy' ? 'royal-term' : 'presidential-term';
+  const linkedStatus = noticeId === termNotice && regularElectionAt ? 'term' : elections.find(({ id }) => id === noticeId)?.status;
   useEffect(() => {
     if (!noticeId || !linkedStatus) return;
     const linked = document.getElementById(`election-${noticeId}`);
@@ -304,10 +306,10 @@ export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, no
   return (
     <section className="gv-panel" aria-labelledby="gv-election-title">
       <div className="gv-heading"><Vote size={24} aria-hidden="true" /><div><h2 id="gv-election-title">Eleições</h2><p>A votação abre com o apoio de pelo menos 75% dos membros. Para ser aprovada, uma opção precisa de mais de metade dos votos secretos expressos.</p></div></div>
-      {termStartedAt && presidentialElectionAt ? <div className="gv-card gv-card__heading gv-notice-target" id="election-presidential-term" tabIndex={-1}>
-        <h3>Mandato presidencial de 12 meses</h3>
+      {termStartedAt && regularElectionAt ? <div className="gv-card gv-card__heading gv-notice-target" id={`election-${termNotice}`} tabIndex={-1}>
+        <h3>{group.model === 'monarchy' ? 'Reinado' : 'Mandato presidencial'} de {formatGroupTermMonths(termMonths)}</h3>
         <p>Início em <time dateTime={termStartedAt}>{displayDate(termStartedAt)}</time>. A votação regular pode abrir a partir de{' '}
-          <time dateTime={presidentialElectionAt}>{displayDate(presidentialElectionAt)}</time> (Lisboa).</p>
+          <time dateTime={regularElectionAt}>{displayDate(regularElectionAt)}</time> (Lisboa).</p>
         <p>O novo mandato começa quando for eleito um titular. Todos os membros elegíveis podem votar à distância.</p>
       </div> : shared?.data?.nextPresidentialElectionYear &&
         <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {shared.data.nextPresidentialElectionYear}.</p>}
@@ -322,7 +324,7 @@ export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, no
         {!open && results}
         {open && <Ballot key={`${open.id}:${actor.id}`} group={group} actorId={actor.id} actions={actions} election={open} />}
         {!open && electionProposal && <PendingElectionCard key={`${electionProposal.id}:${actor.id}`} group={group} actorId={actor.id}
-          actions={actions} proposal={electionProposal} presidentialElectionAt={presidentialElectionAt} />}
+          actions={actions} proposal={electionProposal} regularElectionAt={regularElectionAt} />}
         {!open && !electionProposal && <ElectionProposalForm key={`${group.id}:${group.model}:${actor.id}`} group={group}
           propose={actions.propose} presidentialRoster={shared?.data?.presidentialRoster} />}
         {open && results}

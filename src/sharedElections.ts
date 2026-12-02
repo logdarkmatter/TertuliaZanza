@@ -8,6 +8,9 @@ export type SharedElectionState = Pick<GovernanceState, 'electionProposal' | 'el
   presidentialRoster?: boolean;
   presidentialTermStartedAt?: string;
   presidentialElectionAt?: string;
+  termMonths?: number;
+  termStartedAt?: string;
+  regularElectionAt?: string;
   initialCouncilRequired?: number;
 };
 type ActionResult = string | undefined | Promise<string | undefined>;
@@ -20,7 +23,7 @@ export type ElectionActions = {
 };
 
 export function useSharedElections(client: AccountClient | undefined, groupId: string | undefined,
-  executiveRevision: number | undefined, refreshGroups: () => Promise<void>) {
+  executiveRevision: number | undefined, refreshGroups: () => Promise<void>, termMonths?: number) {
   const [snapshot, setSnapshot] = useState<{ groupId: string; data?: SharedElectionState; error?: boolean }>();
   const active = useRef<AbortController | null>(null);
   const data = snapshot?.groupId === groupId ? snapshot?.data : undefined;
@@ -45,7 +48,7 @@ export function useSharedElections(client: AccountClient | undefined, groupId: s
     } finally {
       if (active.current === request) active.current = null;
     }
-  }, [client, groupId, executiveRevision, refreshGroups]);
+  }, [client, groupId, executiveRevision, refreshGroups, termMonths]);
 
   useEffect(() => {
     if (!client || !groupId) return;
