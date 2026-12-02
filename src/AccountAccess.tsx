@@ -17,6 +17,7 @@ type AccountAccessProps = {
   onBack?: () => void;
   loginHref?: string;
   registerHref?: string;
+  helpHref?: string;
 };
 
 function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword, onDemo, loginHref = '#/login', registerHref = '#/register' }: Omit<AccountAccessProps, 'onBack'>) {
@@ -148,16 +149,17 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword
   );
 }
 
-export function AccountAccess({ onBack, ...props }: AccountAccessProps) {
+export function AccountAccess({ onBack, helpHref = '#/help', ...props }: AccountAccessProps) {
   return (
     <main className="account-access">
       <header className="account-access__bar">
         <div className="brand">
           <Brand />
         </div>
-        {onBack && (
-          <button type="button" className="button button--quiet" onClick={onBack}>Voltar à aplicação</button>
-        )}
+        <div className="account-access__links">
+          <a className="button button--quiet" href={helpHref}>Ajuda e FAQ</a>
+          {onBack && <button type="button" className="button button--quiet" onClick={onBack}>Voltar à aplicação</button>}
+        </div>
       </header>
       <div className={`account-access__layout${props.mode === 'register' ? ' account-access__layout--register' : ''}`}>
         <AccessForm key={props.mode} {...props} />

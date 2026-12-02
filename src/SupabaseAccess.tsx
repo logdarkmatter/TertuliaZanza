@@ -4,9 +4,10 @@ import type { User } from '@supabase/supabase-js';
 import { AccountAccess } from './AccountAccess';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { normalizedEmail } from './accounts';
+import { PublicHelpPage } from './HelpPage';
 import { PasswordRecovery } from './PasswordRecovery';
 import { validatePasswordStrength } from './passwords';
-import { getAccessDestination } from './share';
+import { getAccessDestination, getHelpHref } from './share';
 import {
   changeSupabasePassword, getAuthErrorMessage, readSupabaseProfile, registerSupabaseAccount, saveSupabaseProfile,
 } from './supabase';
@@ -25,7 +26,7 @@ export type SignedInAccount = {
   onLogout: () => void;
 };
 
-type AccessRoute = { mode?: 'login' | 'register'; next?: string };
+type AccessRoute = { mode?: 'login' | 'register'; help: boolean; next?: string };
 const recoveryEnabled = import.meta.env.VITE_PASSWORD_RECOVERY_ENABLED === 'true';
 
 export function AccountStatus({ title, children }: { title: string; children?: ReactNode }) {
@@ -258,6 +259,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
   }
 
   if (!user) {
+    if (route.help) return <PublicHelpPage loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} />;
     if (requestRecovery) {
       const onBack = () => setRequestRecovery(false);
       return recoveryEnabled
@@ -269,7 +271,7 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
       <>
         <AccountAccess key={mode} isDemo={false} mode={mode} onLogin={signIn} onRegister={signUp}
           onForgotPassword={() => setRequestRecovery(true)}
-          loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} />
+          loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} helpHref={getHelpHref(route.next)} />
         {notice}
       </>
     );

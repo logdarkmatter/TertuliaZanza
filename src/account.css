@@ -8,6 +8,7 @@
   padding: clamp(1rem, 5vw, 3.75rem);
 }
 .account-access__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.account-access__links { display: flex; flex-wrap: wrap; gap: .45rem; }
 .account-access__layout {
   display: grid;
   grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);

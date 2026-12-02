@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  BookOpen, CalendarDays, Check, ChevronRight, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
+  BookOpen, CalendarDays, Check, ChevronRight, CircleHelp, Compass, FileText, Globe, KeyRound, Landmark, LayoutGrid,
   LockKeyhole, MapPin, Megaphone, Menu, MessagesSquare, Moon, Plus, Scale, Search, ShieldCheck, Sun, Trophy, UserRound, Users, Vote, X,
 } from 'lucide-react';
 import { AccountAccess } from './AccountAccess';
@@ -19,6 +19,7 @@ import { CreateGroupDialog, JoinCodeDialog } from './GroupDialogs';
 import { GroupDetail, GroupInviteCard } from './GroupDetail';
 import { GroupMembersPanel } from './GroupMembersPanel';
 import { GroupMotionsPanel } from './GroupMotionsPanel';
+import { HelpPage, PublicHelpPage } from './HelpPage';
 import type { GroupIdentityChanges } from './GroupDetail';
 import { ElectionSummary } from './ElectionSummary';
 import { ElectionsPanel } from './ElectionsPanel';
@@ -35,7 +36,7 @@ import {
   loadState, prototypeStorageKey, resolveGroupId, saveState,
 } from './domain';
 import type { Group, GroupFeatureProps, GroupInput, GroupJoinResult, Person, State } from './domain';
-import { getAccessDestination, getShareUrl } from './share';
+import { getAccessDestination, getHelpHref, getShareUrl } from './share';
 import { readBrowserGroupFeatures, saveBrowserGroupFeatures, useSharedGroups } from './sharedGroups';
 import { useSharedCalendars } from './sharedCalendars';
 import type { HostedCalendarActions } from './sharedCalendars';
@@ -51,7 +52,7 @@ import { ZanzaAwardPanel } from './ZanzaAwardPanel';
 type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'profile' | 'drafts';
 type AccessMode = 'login' | 'register';
 type Route = { page: Page } | { page: 'group'; id: string; section: GroupSection; eventId?: string; noticeId?: string }
-  | { page: 'join'; code: string } | { page: 'presidency'; token: string } | { page: AccessMode; next?: string };
+  | { page: 'join'; code: string } | { page: 'presidency'; token: string } | { page: AccessMode | 'help'; next?: string };
 type GroupChange = (state: State) => { state: State; group: Group; status?: GroupJoinResult['status'] };
 type SharedWriteError = { code?: string; message: string };
 type SharedWrite<T = unknown> = PromiseLike<{ data: T | null; error: SharedWriteError | null }>;
@@ -69,6 +70,7 @@ const navigation = [
   { page: 'discover', href: '#/discover', label: 'Descobrir', icon: Compass },
   { page: 'agenda', href: '#/calendar', label: 'Agenda', icon: CalendarDays },
   { page: 'profile', href: '#/profile', label: 'O meu perfil', icon: UserRound },
+  { page: 'help', href: '#/help', label: 'Ajuda e FAQ', icon: CircleHelp },
   { page: 'admin', href: '#/admin', label: 'Administração', icon: ShieldCheck },
 ] as const;
 
@@ -103,6 +105,7 @@ function readRoute(): Route {
   if (path === '/admin') return { page: 'admin' };
   if (path === '/profile') return { page: 'profile' };
   if (path === '/drafts') return { page: 'drafts' };
+  if (path === '/help' || path === '/ajuda' || path === '/faq') return { page: 'help', next: getAccessDestination(new URLSearchParams(query).get('next')) };
   if (path === '/presidency') return { page: 'presidency', token: new URLSearchParams(query).get('token') ?? '' };
   if (path === '/login' || path === '/register') {
     return { page: path === '/login' ? 'login' : 'register', next: getAccessDestination(new URLSearchParams(query).get('next')) };
@@ -129,7 +132,7 @@ function groupLink(group: Pick<Group, 'id'>, section: GroupSection = 'overview')
 }
 
 function destinationAfterAccess(route: Route): string | undefined {
-  if (route.page === 'login' || route.page === 'register') return route.next;
+  if (route.page === 'login' || route.page === 'register' || route.page === 'help') return route.next;
   if (route.page === 'group') {
     const link = route.eventId ? getGroupEventHref(route.id, route.eventId) : groupLink(route, route.section);
     return route.noticeId ? `${link}?${new URLSearchParams({ notice: route.noticeId })}` : link;
@@ -146,7 +149,7 @@ function accessLink(mode: AccessMode, next?: string) {
 function readAccessRoute() {
   const route = readRoute();
   const mode = route.page === 'login' || route.page === 'register' ? route.page : undefined;
-  return { mode, next: destinationAfterAccess(route) };
+  return { mode, help: route.page === 'help', next: destinationAfterAccess(route) };
 }
 
 function readAccountSession(state: State): string | null {
@@ -619,7 +622,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     }
   }
 
-  if (account && !workspace && route.page !== 'profile' && route.page !== 'drafts' && route.page !== 'presidency') {
+  if (account && !workspace && route.page !== 'profile' && route.page !== 'drafts' && route.page !== 'presidency' && route.page !== 'help') {
     return (
       <AccountStatus title={loadError ? 'Grupos indisponíveis' : 'A carregar os teus grupos…'}>
         {loadError && <>
@@ -632,11 +635,12 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   }
 
   if (!activeActor || accessMode) {
+    if (route.page === 'help') return <PublicHelpPage loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} />;
     const mode = accessMode ?? 'login';
     return <AccountAccess key={mode} mode={mode} onLogin={signIn} onRegister={signUp}
       onDemo={demoShortcutAvailable ? () => completeAccess(currentUser.id) : undefined}
       onBack={activeActor ? () => { window.location.hash = '#/profile'; } : undefined}
-      loginHref={accessLink('login', nextAfterAccess)} registerHref={accessLink('register', nextAfterAccess)} />;
+      loginHref={accessLink('login', nextAfterAccess)} registerHref={accessLink('register', nextAfterAccess)} helpHref={getHelpHref(nextAfterAccess)} />;
   }
 
   const actor = activeActor;
@@ -970,6 +974,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           {route.page === 'presidency' && <PresidentialInvitation key={route.token} client={account?.client} token={route.token} />}
           {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
           {route.page === 'agenda' && <AccountAgenda groups={groups} />}
+          {route.page === 'help' && <HelpPage />}
           {route.page === 'profile' && <AccountProfilePage key={actor.id} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
             hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
             onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut} />}

@@ -1,0 +1,25 @@
+.public-help { width: min(1050px, 100%); margin-inline: auto; padding: clamp(1rem, 5vw, 3.75rem); }
+.public-help__bar, .help-page__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.public-help__bar { justify-content: space-between; gap: 1rem; margin-bottom: clamp(1.75rem, 6vw, 4rem); }
+.help-page { max-width: 60rem; min-width: 0; }
+.help-page .help-page__heading { margin-top: 0; margin-bottom: clamp(1.4rem, 4vw, 2.4rem); }
+.help-page__heading h1 { max-width: 16ch; }
+.help-page__heading p { max-width: 60ch; }
+.help-page__start, .help-page__faq, .help-page__topic { display: grid; min-width: 0; gap: .8rem; }
+.help-page h2 { font: 740 clamp(1.3rem, 2.6vw, 1.8rem)/1.15 var(--display); letter-spacing: -.025em; }
+.help-page__steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.help-page__steps li { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--surface); }
+.help-page__step-icon { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; margin-bottom: .7rem; border-radius: .65rem; color: var(--accent); background: var(--accent-soft); }
+.help-page h3 { font: 710 1.12rem/1.2 var(--display); }
+.help-page__steps p, .help-page__questions p { color: var(--muted); line-height: 1.5; }
+.help-page__steps p { margin-top: .33rem; font-size: .92rem; }
+.help-page__faq { margin-top: clamp(1.8rem, 5vw, 3.2rem); gap: 1.15rem; }
+.help-page__topic { gap: .45rem; }
+.help-page__questions { border: 1px solid var(--line); border-radius: .85rem; background: var(--surface); }
+.help-page__questions details + details { border-top: 1px solid var(--line); }
+.help-page__questions summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 3rem; padding: .8rem 1rem; cursor: pointer; font-weight: 680; list-style: none; }
+.help-page__questions summary::-webkit-details-marker { display: none; }
+.help-page__questions summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: .45rem; }
+.help-page__questions summary svg { color: var(--accent); flex: 0 0 auto; }
+.help-page__questions details[open] summary svg { transform: rotate(180deg); }
+.help-page__questions p { max-width: 74ch; padding: 0 1rem .95rem; }
