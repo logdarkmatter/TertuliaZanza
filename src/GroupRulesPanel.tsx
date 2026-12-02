@@ -126,7 +126,8 @@ export function DecreesSection({ group, actor, content, legacyDecrees, onSubmit,
           <h3>Propostas de decreto</h3>
           {decisionError && <p className="rules-editor__error" role="alert">{decisionError}</p>}
           {proposals.map((proposal) => (
-            <article className="rules-card" key={proposal.id} aria-labelledby={`proposal-${proposal.id}`}>
+            <article className="rules-card rules-card--linked" key={proposal.id} id={`official-content-${proposal.id}`}
+              tabIndex={-1} aria-labelledby={`proposal-${proposal.id}`}>
               <h4 id={`proposal-${proposal.id}`}>{proposal.title}</h4>
               <p className="rules-version__byline">
                 {proposal.authorName} · {proposal.status === 'pending' ? 'Pendente de aprovação' : proposal.status === 'approved' ? 'Aprovada' : 'Rejeitada'}
@@ -148,7 +149,7 @@ export function DecreesSection({ group, actor, content, legacyDecrees, onSubmit,
       {decrees.map((decree) => {
         const latest = decree.versions[decree.versions.length - 1];
         return (
-          <article className="rules-card" key={decree.id}>
+          <article className="rules-card rules-card--linked" key={decree.id} id={`official-content-${decree.id}`} tabIndex={-1}>
             <div className="rules-card__heading">
               <div><h3>{latest.title}</h3><VersionByline version={latest} /></div>
               {canEdit && !editor && (

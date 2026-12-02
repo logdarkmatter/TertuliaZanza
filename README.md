@@ -28,6 +28,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    8. [20261202003000_queue_event_reminder_emails.sql](supabase/migrations/20261202003000_queue_event_reminder_emails.sql) prepares email deliveries for eligible event attendees.
    9. [20261202004000_add_mp4_anthems.sql](supabase/migrations/20261202004000_add_mp4_anthems.sql) adds private MP4 anthem storage and raises the constitution limit to 8,000 characters.
    10. [20261202005000_add_group_official_content.sql](supabase/migrations/20261202005000_add_group_official_content.sql) adds officeholder permissions, shared decree proposals and publications, and official communications.
+   11. [20261202006000_add_official_notifications.sql](supabase/migrations/20261202006000_add_official_notifications.sql) adds in-app notices for new publications and pending decree proposals.
 
    ```sh
    supabase login
@@ -101,6 +102,7 @@ New passwords in the app require at least eight characters with uppercase and lo
 - The sitting president or king can pass the role to another current member in **Executivo**. The outgoing officer stays a member and can then leave. The previous government is recorded in **Histórico**.
 - Newly created events and their RSVPs are shared. Members who respond **Sim** receive an in-app reminder from 24 hours before the event. Email is sent by the scheduled reminder function when configured. If no time is entered, the reminder uses 09:00 in Lisbon as the event start. Older events, event discussions, later constitution versions, and gossip stay in the account's browser. Hosted elections are planned.
 - Decrees and communications are shared with members. Decree proposals can be read by their author and the group's leadership. Decrees previously saved only in the browser can still be consulted there. The constitution entered during group creation is shared with members. Groups from earlier browser-only versions stay in their original browser storage.
+- The notification bell links members to new communications and first publications of decrees. Pending proposal alerts follow the current leader and acting leader and disappear once the proposal is decided.
 - Group anthems accept audio or MP4. Hosted MP4 uploads use a private Storage bucket and support up to 25 MB per video. The editor keeps the 1.5 MB combined limit for inline images and audio. The project-wide Storage limit must allow the MP4 bucket size. [Supabase Storage limits](https://supabase.com/docs/guides/storage/uploads/file-limits)
 
 ### Assign a platform administrator

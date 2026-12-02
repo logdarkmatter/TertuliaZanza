@@ -13,6 +13,8 @@ import type { Group, GroupFeatureProps, Person } from './domain';
 import { useFormValidation } from './formValidation';
 import { getShareUrl } from './share';
 import type { HostedCalendarActions } from './sharedCalendars';
+import type { AccountClient } from './supabase';
+import { getDemoOfficialNotifications, getOfficialNotificationLink, useOfficialNotifications } from './officialNotifications';
 import './activity.css';
 
 const calendarDate = new Intl.DateTimeFormat('pt-PT', {
@@ -510,11 +512,19 @@ function readNoticeIds(key: string): Set<string> {
   }
 }
 
-function ProfileNotifications({ groups, actor }: { groups: Group[]; actor: Person }) {
+function ProfileNotifications({ groups, actor, client }: { groups: Group[]; actor: Person; client?: AccountClient }) {
   const storageKey = `tertulia:notifications:read:${actor.id}`;
   const [read, setRead] = useState(() => readNoticeIds(storageKey));
   const menu = useRef<HTMLDetailsElement>(null);
-  const notifications = getNotifications(groups, actor.id);
+  const { notices, refresh } = useOfficialNotifications(client);
+  const groupIds = new Set(groups.map(({ id }) => id));
+  const official = client ? notices.filter((notice) => groupIds.has(notice.groupId)) : getDemoOfficialNotifications(groups, actor.id);
+  const notifications = [
+    ...getNotifications(groups, actor.id).map((notice) => ({
+      ...notice, label: notificationLabels[notice.kind], title: notice.eventTitle, href: getGroupEventHref(notice.groupId, notice.eventId),
+    })),
+    ...official.map(getOfficialNotificationLink),
+  ].sort((first, second) => Date.parse(second.publishedAt) - Date.parse(first.publishedAt));
   const count = notifications.filter((notification) => !read.has(notification.id)).length;
 
   useEffect(() => {
@@ -534,7 +544,9 @@ function ProfileNotifications({ groups, actor }: { groups: Group[]; actor: Perso
   }
 
   return (
-    <details ref={menu} className="activity-notices" onKeyDown={(event) => {
+    <details ref={menu} className="activity-notices" onToggle={(event) => {
+      if (event.currentTarget.open) void refresh();
+    }} onKeyDown={(event) => {
       if (event.key === 'Escape' && menu.current?.open) {
         menu.current.open = false;
         menu.current.querySelector('summary')?.focus();
@@ -547,13 +559,13 @@ function ProfileNotifications({ groups, actor }: { groups: Group[]; actor: Perso
       <div className="activity-notices__panel">
         <header><h2>Notificações</h2>{count > 0 && <button type="button" onClick={() => markRead(notifications.map((notification) => notification.id))}>Marcar como lidas</button>}</header>
         {notifications.length === 0 ? <p>Ainda não tens notificações.</p> : (
-          <ul aria-label="Notificações de eventos">
+          <ul aria-label="Notificações dos grupos">
             {notifications.map((notification) => (
               <li key={notification.id}>
-                <a className={read.has(notification.id) ? undefined : 'activity-notices__unread'} href={getGroupEventHref(notification.groupId, notification.eventId)}
+                <a className={read.has(notification.id) ? undefined : 'activity-notices__unread'} href={notification.href}
                   onClick={() => { markRead([notification.id]); if (menu.current) menu.current.open = false; }}>
-                  <strong>{notificationLabels[notification.kind]}</strong>
-                  <span>{notification.eventTitle} · {notification.groupName}</span>
+                  <strong>{notification.label}</strong>
+                  <span>{notification.title} · {notification.groupName}</span>
                   <time dateTime={notification.publishedAt}>{activityTime.format(new Date(notification.publishedAt))}</time>
                 </a>
               </li>
@@ -565,6 +577,6 @@ function ProfileNotifications({ groups, actor }: { groups: Group[]; actor: Perso
   );
 }
 
-export function AccountNotifications(props: { groups: Group[]; actor: Person }) {
+export function AccountNotifications(props: { groups: Group[]; actor: Person; client?: AccountClient }) {
   return <ProfileNotifications key={props.actor.id} {...props} />;
 }

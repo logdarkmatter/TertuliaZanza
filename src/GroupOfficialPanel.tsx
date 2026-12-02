@@ -66,7 +66,7 @@ function Communications({ canPublish, label, messages, onPublish }: {
       )}
       {!messages.length && <p className="rules-card rules-section__empty">Ainda não há comunicados.</p>}
       {messages.map((message) => (
-        <article className="rules-card" key={message.id}>
+        <article className="rules-card rules-card--linked" key={message.id} id={`official-content-${message.id}`} tabIndex={-1}>
           <h3>{message.title}</h3>
           <p className="rules-version__byline">{message.authorName} ·{' '}
             <time dateTime={message.publishedAt}>{publicationDate.format(new Date(message.publishedAt))}</time>
@@ -78,11 +78,12 @@ function Communications({ canPublish, label, messages, onPublish }: {
   );
 }
 
-export function GroupOfficialPanel({ group, actor, onUpdate, client, section, legacyDecrees, communicationsLabel }: GroupFeatureProps & {
+export function GroupOfficialPanel({ group, actor, onUpdate, client, section, legacyDecrees, communicationsLabel, noticeId }: GroupFeatureProps & {
   client?: AccountClient;
   section: 'decrees' | 'communications';
   legacyDecrees?: Decree[];
   communicationsLabel: string;
+  noticeId?: string;
 }) {
   const [shared, setShared] = useState<OfficialContent>();
   const [loadError, setLoadError] = useState(false);
@@ -157,6 +158,16 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
   }
 
   const content = client ? shared : getOfficialContent(group, actor.id);
+  const hasLinkedContent = section === 'communications' ? Boolean(content?.communications.some(({ id }) => id === noticeId))
+    : Boolean(content?.decrees.some(({ id }) => id === noticeId) || content?.proposals.some(({ id }) => id === noticeId));
+
+  useEffect(() => {
+    if (!noticeId || !hasLinkedContent) return;
+    const entry = document.getElementById(`official-content-${noticeId}`);
+    entry?.focus({ preventScroll: true });
+    entry?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, hasLinkedContent]);
+
   const previous = legacyDecrees?.filter((local) => {
     const published = content?.decrees.find(({ id }) => id === local.id);
     return !published || local.versions.some((version, index) => {

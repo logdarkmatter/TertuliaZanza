@@ -44,7 +44,7 @@ import { useAccountTheme } from './theme';
 
 type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'profile' | 'drafts';
 type AccessMode = 'login' | 'register';
-type Route = { page: Page } | { page: 'group'; id: string; section: GroupSection; eventId?: string }
+type Route = { page: Page } | { page: 'group'; id: string; section: GroupSection; eventId?: string; noticeId?: string }
   | { page: 'join'; code: string } | { page: 'presidency'; token: string } | { page: AccessMode; next?: string };
 type GroupChange = (state: State) => { state: State; group: Group; status?: GroupJoinResult['status'] };
 type SharedWriteError = { code?: string; message: string };
@@ -105,7 +105,9 @@ function readRoute(): Route {
     const eventId = area?.startsWith('agenda/') ? area.slice('agenda/'.length) : undefined;
     const section = eventId ? 'agenda' : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
       : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId };
+    const noticeId = section === 'decrees' || section === 'communications'
+      ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
+    return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
   return { page: 'home' };
 }
@@ -410,8 +412,8 @@ function GroupTabs({ group, section, isHosted }: { group: Group; section: GroupS
   );
 }
 
-function GroupSectionPanel({ section, eventId, invitation, admission, saveExecutive, handover, client, sharedCalendar, administrator, isHosted, legacyDecrees, ...props }: GroupFeatureProps & {
-  section: GroupSection; eventId?: string; invitation?: ReactNode; admission?: HostedAdmission;
+function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, client, sharedCalendar, administrator, isHosted, legacyDecrees, ...props }: GroupFeatureProps & {
+  section: GroupSection; eventId?: string; noticeId?: string; invitation?: ReactNode; admission?: HostedAdmission;
   saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
   handover?: (successorId: string) => Promise<string | undefined>;
   client?: AccountClient;
@@ -424,7 +426,7 @@ function GroupSectionPanel({ section, eventId, invitation, admission, saveExecut
       return <GroupAdmissionsPanel {...props} {...admission} invitation={invitation} />;
     case 'decrees':
     case 'communications':
-      return <GroupOfficialPanel {...props} section={section} client={client} legacyDecrees={legacyDecrees}
+      return <GroupOfficialPanel {...props} section={section} client={client} legacyDecrees={legacyDecrees} noticeId={noticeId}
         communicationsLabel={communicationsLabels[props.group.model]} />;
     case 'constitution':
       return <>{localNotice}<GroupConstitutionPanel {...props} /></>;
@@ -896,7 +898,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
               aria-label={`Ativar ${themeLabel.toLowerCase()}`} disabled={themePending} onClick={() => void changeTheme()}>
               <ThemeIcon size={17} strokeWidth={1.8} aria-hidden="true" /> <span>{themeLabel}</span>
             </button>
-            <AccountNotifications key={actor.id} groups={groups} actor={actor} />
+            <AccountNotifications groups={groups} actor={actor} client={account?.client} />
             <button className="button button--quiet topbar__join" type="button" aria-label="Entrar com código" onClick={() => setDialog('join')}>
               <KeyRound size={17} strokeWidth={1.8} aria-hidden="true" />
               <span className="topbar__join-label" aria-hidden="true">Entrar com código</span>
@@ -946,7 +948,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
               ) : undefined}>
               {(joined || executiveAdministrator) && route.section !== 'overview' ? (
                 <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
-                  eventId={route.eventId} group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
+                  eventId={route.eventId} noticeId={route.noticeId} group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
                   administrator={administrator} isHosted={!!account} saveExecutive={account ? saveSharedExecutive : undefined}
                   client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)}
                   legacyDecrees={browserFeatures[visibleGroup.id]?.rules?.decrees}

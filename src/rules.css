@@ -30,6 +30,9 @@
   border-radius: .95rem;
   background: var(--surface);
 }
+.rules-card--linked { scroll-margin-block: 4.5rem 1rem; }
+.rules-card--linked:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+
 .rules-card h3 {
   font-family: var(--display);
   font-size: 1.16rem;

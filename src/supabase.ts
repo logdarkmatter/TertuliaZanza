@@ -7,6 +7,7 @@ import type { Group, GroupInput, Person, Role } from './domain';
 import type { EventInput, EventResponse, SharedCalendar } from './activity';
 import type { ExecutiveSnapshot } from './governance';
 import type { OfficialContent } from './officialContent';
+import type { OfficialNotification } from './officialNotifications';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -51,6 +52,7 @@ type Database = {
       tz_respond_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_response: EventResponse }; Returns: undefined };
       tz_cancel_shared_event: { Args: GroupIdentifier & { p_event_id: string }; Returns: undefined };
       tz_group_official_content: { Args: GroupIdentifier; Returns: OfficialContent };
+      tz_official_notifications: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;
