@@ -1,0 +1,6 @@
+.nomination-panel, .nomination-card { display: grid; gap: .9rem; min-width: 0; overflow-wrap: anywhere; }
+.nomination-panel > .section-heading { margin-bottom: 0; }
+.nomination-card :is(h1, h2), .nomination-panel h1 { font: 760 clamp(1.3rem, 3vw, 2rem)/1.15 var(--display); }
+.nomination-card > .button { justify-self: start; max-width: 100%; }
+.nomination-card .account-form__field { width: min(100%, 22rem); }
+.nomination-code { display: inline-block; padding: .18rem .35rem; background: var(--accent-soft); border-radius: .3rem; font-weight: 750; }

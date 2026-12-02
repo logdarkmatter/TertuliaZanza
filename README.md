@@ -22,6 +22,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    2. [20261201001000_create_shared_groups.sql](supabase/migrations/20261201001000_create_shared_groups.sql) adds group storage, membership and administration tables, and group management functions.
    3. [20261201002000_add_group_admissions.sql](supabase/migrations/20261201002000_add_group_admissions.sql) adds the join, admission vote, and final decision functions.
    4. [20261201004000_add_profile_avatars.sql](supabase/migrations/20261201004000_add_profile_avatars.sql) creates the private avatar bucket and allows each authenticated account to manage its own avatar.
+   5. [20261202000000_add_first_president_nominations.sql](supabase/migrations/20261202000000_add_first_president_nominations.sql) adds presidential drafts, invitation acceptance, and activation by the creator.
 
    ```sh
    supabase login
@@ -71,6 +72,7 @@ New passwords in the app require at least eight characters with uppercase and lo
 
 ## Shared groups in Supabase
 
+- When creating a presidential group, choose whether to become its first president or invite someone. The invited person signs in or registers from the nomination link, accepts, and shares the displayed confirmation code with the creator. Enter the code in **Rascunhos** to activate the group with the nominee as president and the creator as a founding member. Rotating the invitation invalidates the previous link and acceptance. Normal admission rules apply once the group is active.
 - Signed-in accounts can find public groups in **Descobrir** and join directly from their public group page or with a valid invitation code. The app uses the group ID when joining from discovery. Private groups require a valid code. Entry is immediate in private Anarchy groups.
 - Private presidential groups and republics with a king create an admission request. Current members vote in **Convites**. A threshold of 51% of current members, rounded up, applies. Votes against at that threshold reject the request. Votes in favor at that threshold put it before the current president or king for a final decision. Applicants can follow their own requests in **Os meus pedidos de entrada**.
 - Group identity, membership, the current executive, and presidential delegation are shared. Authorized group managers can update the group's photograph, flag, and anthem, or archive it. Platform administrators can archive and reactivate groups and manage the executive where the model has one.

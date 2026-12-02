@@ -22,6 +22,7 @@ import { ElectionsPanel } from './ElectionsPanel';
 import { ExecutivePanel } from './ExecutivePanel';
 import { GroupRulesPanel } from './GroupRulesPanel';
 import { AvatarImage } from './ProfileAvatar';
+import { nominationError, PresidentialDrafts, PresidentialInvitation } from './PresidentialNominations';
 import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
 import {
   canCloseGroup, closeGroup, createGroup, currentUser, formatModel, getCover, getDemoPeople, isGroupMember, isPlatformAdmin, joinByCode, joinGroup,
@@ -36,10 +37,10 @@ import { AccountStatus, SupabaseAccess } from './SupabaseAccess';
 import type { SignedInAccount } from './SupabaseAccess';
 import { useAccountTheme } from './theme';
 
-type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'profile';
+type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'profile' | 'drafts';
 type AccessMode = 'login' | 'register';
 type Route = { page: Page } | { page: 'group'; id: string; section: GroupSection; eventId?: string }
-  | { page: 'join'; code: string } | { page: AccessMode; next?: string };
+  | { page: 'join'; code: string } | { page: 'presidency'; token: string } | { page: AccessMode; next?: string };
 type GroupChange = (state: State) => { state: State; group: Group; status?: GroupJoinResult['status'] };
 type SharedWriteError = { code?: string; message: string };
 type SharedWrite<T = unknown> = PromiseLike<{ data: T | null; error: SharedWriteError | null }>;
@@ -53,6 +54,7 @@ const signedOutProfile = 'signed-out';
 
 const navigation = [
   { page: 'home', href: '#/', label: 'Os meus grupos', icon: LayoutGrid },
+  { page: 'drafts', href: '#/drafts', label: 'Rascunhos', icon: FileText },
   { page: 'discover', href: '#/discover', label: 'Descobrir', icon: Compass },
   { page: 'agenda', href: '#/calendar', label: 'Agenda', icon: CalendarDays },
   { page: 'profile', href: '#/profile', label: 'O meu perfil', icon: UserRound },
@@ -80,6 +82,8 @@ function readRoute(): Route {
   if (path === '/calendar' || path === '/agenda') return { page: 'agenda' };
   if (path === '/admin') return { page: 'admin' };
   if (path === '/profile') return { page: 'profile' };
+  if (path === '/drafts') return { page: 'drafts' };
+  if (path === '/presidency') return { page: 'presidency', token: new URLSearchParams(query).get('token') ?? '' };
   if (path === '/login' || path === '/register') {
     return { page: path === '/login' ? 'login' : 'register', next: getAccessDestination(new URLSearchParams(query).get('next')) };
   }
@@ -104,6 +108,7 @@ function destinationAfterAccess(route: Route): string | undefined {
   if (route.page === 'login' || route.page === 'register') return route.next;
   if (route.page === 'group') return route.eventId ? getGroupEventHref(route.id, route.eventId) : groupLink(route, route.section);
   if (route.page === 'join') return `#/join?${new URLSearchParams({ code: route.code })}`;
+  if (route.page === 'presidency') return `#/presidency?${new URLSearchParams({ token: route.token })}`;
   return navigation.find((entry) => entry.page === route.page && entry.page !== 'home')?.href;
 }
 
@@ -167,7 +172,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
       </div>
 
       <nav className="sidebar__nav" aria-label="Navegação principal">
-        {navigation.filter(({ page }) => page !== 'admin' || administrator).map(({ page, label, href, icon: Icon }) => (
+        {navigation.filter(({ page }) => (page !== 'admin' || administrator) && (page !== 'drafts' || isHosted)).map(({ page, label, href, icon: Icon }) => (
           <a key={page} href={href} aria-current={route.page === page ? 'page' : undefined} onClick={onClose}>
             <Icon size={19} strokeWidth={1.75} /> {label}
           </a>
@@ -427,6 +432,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const [actorId, setActorId] = useState(() => account ? null : readAccountSession(demoState));
   const [route, setRoute] = useState(readRoute);
   const [dialog, setDialog] = useState<'create' | 'join' | null>(null);
+  const [draftListVersion, setDraftListVersion] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean }>();
   const [inviteFallback, setInviteFallback] = useState<{ code: string; url: string }>();
@@ -550,7 +556,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     }
   }
 
-  if (account && !workspace && route.page !== 'profile') {
+  if (account && !workspace && route.page !== 'profile' && route.page !== 'drafts' && route.page !== 'presidency') {
     return (
       <AccountStatus title={loadError ? 'Grupos indisponíveis' : 'A carregar os teus grupos…'}>
         {loadError && <>
@@ -686,9 +692,18 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     }
   }
 
-  function submitGroup(input: GroupInput) {
+  async function submitGroup(input: GroupInput, invitePresident: boolean) {
     if (account) {
       const groupId = nextGroupId.current ??= crypto.randomUUID();
+      if (invitePresident) {
+        const { data, error } = await account.client.rpc('tz_create_presidential_draft', { p_draft_id: groupId, p_input: input });
+        if (error || !data) return nominationError(error, 'Não foi possível guardar o rascunho. Tenta novamente.');
+        setDialog(null);
+        setDraftListVersion((version) => version + 1);
+        window.location.hash = '#/drafts';
+        setToast({ text: 'Rascunho guardado.' });
+        return;
+      }
       return changeSharedGroup(account.client.rpc('tz_create_group', { p_group_id: groupId, p_input: input }), 'Grupo criado.');
     }
     return changeGroup((previous) => createGroup(previous, input, actor), 'Grupo criado.');
@@ -805,7 +820,8 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
             <button className="icon-button topbar__menu" type="button" aria-label="Abrir menu" aria-expanded={sidebarOpen}
               aria-controls="sidebar" onClick={() => setSidebarOpen(true)}><Menu size={22} /></button>
             {activeItem ? <><activeItem.icon className="topbar__section-icon" size={17} /> <span>{activeItem.label}</span></> : (
-              <><a href="#/">Grupos</a><ChevronRight size={15} /><span>{visibleGroup?.name ?? (ownRequest ? group?.name : undefined) ?? 'Grupo'}</span></>
+              <><a href="#/">Grupos</a><ChevronRight size={15} /><span>{route.page === 'presidency' ? 'Nomeação'
+                : visibleGroup?.name ?? (ownRequest ? group?.name : undefined) ?? 'Grupo'}</span></>
             )}
           </div>
           <div className="topbar__actions">
@@ -828,6 +844,14 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           {(route.page === 'home' || route.page === 'join') && (
             <Home groups={groups} admissionGroups={activeGroups} actorId={actor.id} onCreate={openCreate} />
           )}
+          {route.page === 'drafts' && account && (
+            <PresidentialDrafts key={draftListVersion} client={account.client} onActivated={async (id) => {
+              await refresh();
+              finishGroupChange(id, 'Nomeação confirmada. O grupo está ativo.');
+            }} />
+          )}
+          {route.page === 'drafts' && !account && <a className="button button--quiet" href="#/">Voltar aos grupos</a>}
+          {route.page === 'presidency' && <PresidentialInvitation key={route.token} client={account?.client} token={route.token} />}
           {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
           {route.page === 'agenda' && <>
             {account && <p className="group-detail__muted">Os eventos ficam neste navegador.</p>}
@@ -873,7 +897,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           ))}
         </main>
       </div>
-      {dialog === 'create' && route.page !== 'join' && <CreateGroupDialog onClose={() => setDialog(null)} onSubmit={submitGroup} />}
+      {dialog === 'create' && route.page !== 'join' && <CreateGroupDialog canInvitePresident={!!account} onClose={() => setDialog(null)} onSubmit={submitGroup} />}
       {(dialog === 'join' || route.page === 'join') && <JoinCodeDialog key={route.page === 'join' ? `invite:${route.code}` : 'manual-join'}
         initialCode={route.page === 'join' ? route.code : undefined} onClose={closeJoin} onSubmit={submitCode} isHosted={!!account} />}
       {toast && <div className={`toast${toast.error ? ' toast--error' : ''}`} role="status">{toast.error ? null : <Check size={17} />}{toast.text}</div>}

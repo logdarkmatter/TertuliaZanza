@@ -126,14 +126,17 @@ const officeLabels = {
 
 type CreateDialogProps = {
   onClose: () => void;
-  onSubmit: (input: GroupInput) => DialogResult;
+  onSubmit: (input: GroupInput, invitePresident: boolean) => DialogResult;
+  canInvitePresident?: boolean;
 };
 
-export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
+export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident }: CreateDialogProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<Visibility>('private');
   const [model, setModel] = useState<Model>('presidential');
+  const [nominatePresident, setNominatePresident] = useState(false);
+  const invitePresident = Boolean(canInvitePresident && model === 'presidential' && nominatePresident);
   const [officeDrafts, setOfficeDrafts] = useState<Record<OfficeModel, OfficeDraft[]>>({ presidential: [], monarchy: [] });
   const [decreeDrafts, setDecreeDrafts] = useState<(DecreeDraft & { id: number })[]>([]);
   const [initialConstitution, setInitialConstitution] = useState('');
@@ -220,7 +223,7 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
       ...identityEditor.values,
       initialDecrees: decreeDrafts.map(({ title, text }) => ({ title, text })),
       initialConstitution,
-    }));
+    }, invitePresident));
   }
 
   return (
@@ -280,6 +283,25 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
                   : 'Quem tiver o código de convite pode aderir diretamente.')}
               </p>
             </fieldset>
+
+            {canInvitePresident && model === 'presidential' && (
+              <fieldset className="td-choices">
+                <legend>Primeira presidência <RequiredMark /></legend>
+                <div className="td-choices__options td-choices__options--two">
+                  <label className="td-choice">
+                    <input type="radio" name="firstPresident" checked={!nominatePresident} onChange={() => setNominatePresident(false)} />
+                    <Crown size={18} aria-hidden="true" />
+                    <span className="td-choice__label">Sou o primeiro presidente</span>
+                  </label>
+                  <label className="td-choice">
+                    <input type="radio" name="firstPresident" checked={nominatePresident} onChange={() => setNominatePresident(true)} />
+                    <UsersRound size={18} aria-hidden="true" />
+                    <span className="td-choice__label">Convidar o primeiro presidente</span>
+                  </label>
+                </div>
+                {invitePresident && <p className="td-field__hint">O grupo fica em rascunho até a pessoa aceitar e confirmares a nomeação.</p>}
+              </fieldset>
+            )}
 
             {model !== 'assembly' && (
               <fieldset className="td-choices" aria-describedby={`${fieldId}-offices-hint`}>
@@ -369,10 +391,12 @@ export function CreateGroupDialog({ onClose, onSubmit }: CreateDialogProps) {
 
         <footer className="td-dialog__footer">
           {formError && <p className="td-error" role="alert">{formError}</p>}
-          <p className="td-dialog__status" role="status">{pending && 'A criar o grupo…'}</p>
+          <p className="td-dialog__status" role="status">{pending && (invitePresident ? 'A guardar o rascunho…' : 'A criar o grupo…')}</p>
           <div className="td-dialog__actions">
             <button className="td-action td-action--secondary" type="button" onClick={onClose} disabled={pending}>Cancelar</button>
-            <button className="td-action td-action--primary" type="submit" disabled={pending || identityEditor.reading !== null}>Criar grupo</button>
+            <button className="td-action td-action--primary" type="submit" disabled={pending || identityEditor.reading !== null}>
+              {invitePresident ? 'Guardar rascunho' : 'Criar grupo'}
+            </button>
           </div>
         </footer>
       </form>
