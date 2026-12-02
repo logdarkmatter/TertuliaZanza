@@ -8,9 +8,10 @@ import type { AccountClient } from './supabase';
 type JourneyEvent = {
   id: string;
   kind: 'joined' | 'left' | 'office-assigned' | 'office-ended' | 'office-recorded' | 'first-president-confirmed'
-    | 'founding-president' | 'president-elected' | 'president-model-election' | 'president-handover' | 'minister-approved';
+    | 'founding-president' | 'president-elected' | 'president-model-election' | 'president-handover'
+    | 'minister-approved' | 'minister-recorded';
   title?: string;
-  occurredAt: string;
+  occurredAt?: string;
 };
 
 type MemberJourney = { joinedAt?: string; events: JourneyEvent[] };
@@ -24,6 +25,7 @@ const journeyLabels: Record<JourneyEvent['kind'], string> = {
   'first-president-confirmed': 'Nomeação confirmada na criação do grupo', 'founding-president': 'Primeiro presidente do grupo',
   'president-elected': 'Eleito pelo grupo', 'president-model-election': 'Eleito na mudança de modelo',
   'president-handover': 'Assumiu por passagem do cargo', 'minister-approved': 'Nomeação aprovada pelo grupo',
+  'minister-recorded': 'Cargo registado no executivo · Data de nomeação indisponível',
 };
 
 function MemberDate({ value }: { value: string }) {
@@ -48,9 +50,13 @@ function useMemberJourneys(client: AccountClient | undefined, group: Group) {
     const active = new AbortController();
     request.current = active;
     try {
-      let { data, error } = await client.rpc('tz_group_member_journeys_with_appointments', { p_group_id: groupId }).abortSignal(active.signal);
+      const args = { p_group_id: groupId };
+      let { data, error } = await client.rpc('tz_group_member_journeys_with_current_ministers', args).abortSignal(active.signal);
       if (!active.signal.aborted && error?.code === 'PGRST202') {
-        ({ data, error } = await client.rpc('tz_group_member_journeys', { p_group_id: groupId }).abortSignal(active.signal));
+        ({ data, error } = await client.rpc('tz_group_member_journeys_with_appointments', args).abortSignal(active.signal));
+      }
+      if (!active.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_group_member_journeys', args).abortSignal(active.signal));
       }
       if (active.signal.aborted) return;
       if (error || !data) setFailed(true);
@@ -88,7 +94,7 @@ function MemberTimeline({ journey }: { journey?: MemberJourney }) {
       <div><strong>{event.title ?? journeyLabels[event.kind]}</strong>
         {event.title && <p>{journeyLabels[event.kind]}</p>}
       </div>
-      <MemberDate value={event.occurredAt} />
+      {event.occurredAt && <MemberDate value={event.occurredAt} />}
     </li>)}
   </ol>;
 }
@@ -128,8 +134,8 @@ export function GroupMemberDirectory({ group, actor, client, noticeId }: {
 
   function journeyFor(memberId: string): MemberJourney | undefined {
     if (client) return data?.[memberId];
-    const events = governance.history.flatMap((snapshot) => snapshot.roles.flatMap((role, index): JourneyEvent[] =>
-      role.personId === memberId ? [{ id: `${snapshot.id}:${index}`, title: role.title, kind: 'office-recorded', occurredAt: snapshot.endedAt }] : []));
+    const events = governance.history.flatMap((snapshot) => snapshot.roles.flatMap((role, index) =>
+      role.personId === memberId ? [{ id: `${snapshot.id}:${index}`, title: role.title, kind: 'office-recorded' as const, occurredAt: snapshot.endedAt }] : []));
     return { events: events.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)) };
   }
 

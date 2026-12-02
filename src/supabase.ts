@@ -58,6 +58,7 @@ type Database = {
       tz_group_expulsions: { Args: GroupIdentifier; Returns: GroupExpulsionsState | null };
       tz_group_member_journeys: { Args: GroupIdentifier; Returns: GroupMemberJourneys };
       tz_group_member_journeys_with_appointments: { Args: GroupIdentifier; Returns: GroupMemberJourneys };
+      tz_group_member_journeys_with_current_ministers: { Args: GroupIdentifier; Returns: GroupMemberJourneys };
       tz_start_group_expulsion: { Args: GroupIdentifier & { p_member_id: string }; Returns: undefined };
       tz_vote_group_expulsion: { Args: GroupIdentifier & { p_expulsion_id: string; p_approved: boolean }; Returns: undefined };
       tz_group_motions: { Args: GroupIdentifier; Returns: GroupMotionsState };
