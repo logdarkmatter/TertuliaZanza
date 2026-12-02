@@ -130,23 +130,30 @@ type CreateDialogProps = {
   onClose: () => void;
   onSubmit: (input: GroupInput, invitePresident: boolean) => DialogResult;
   canInvitePresident?: boolean;
+  initialDraft?: GroupInput;
 };
 
-export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident }: CreateDialogProps) {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [visibility, setVisibility] = useState<Visibility>('private');
+export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initialDraft }: CreateDialogProps) {
+  const editing = initialDraft !== undefined;
+  const [name, setName] = useState(initialDraft?.name ?? '');
+  const [description, setDescription] = useState(initialDraft?.description ?? '');
+  const [visibility, setVisibility] = useState<Visibility>(initialDraft?.visibility ?? 'private');
   const [model, setModel] = useState<Model>('presidential');
   const [nominatePresident, setNominatePresident] = useState(false);
-  const invitePresident = Boolean(canInvitePresident && model === 'presidential' && nominatePresident);
-  const [officeDrafts, setOfficeDrafts] = useState<Record<OfficeModel, OfficeDraft[]>>({ presidential: [], monarchy: [] });
-  const [decreeDrafts, setDecreeDrafts] = useState<(DecreeDraft & { id: number })[]>([]);
-  const [initialConstitution, setInitialConstitution] = useState('');
-  const identityEditor = useIdentityMedia();
-  const { error: formError, setError: setFormError, pending, runSubmission } = useDialogSubmission('Não foi possível criar o grupo. Tenta novamente.');
-  const nextOfficeId = useRef(0);
+  const invitePresident = editing || Boolean(canInvitePresident && model === 'presidential' && nominatePresident);
+  const [officeDrafts, setOfficeDrafts] = useState<Record<OfficeModel, OfficeDraft[]>>(() => ({
+    presidential: initialDraft?.offices?.map((name, id) => ({ id, name })) ?? [], monarchy: [],
+  }));
+  const [decreeDrafts, setDecreeDrafts] = useState<(DecreeDraft & { id: number })[]>(() =>
+    initialDraft?.initialDecrees?.map((decree, id) => ({ ...decree, id })) ?? []);
+  const [initialConstitution, setInitialConstitution] = useState(initialDraft?.initialConstitution ?? '');
+  const identityEditor = useIdentityMedia(initialDraft);
+  const { error: formError, setError: setFormError, pending, runSubmission } = useDialogSubmission(
+    editing ? 'Não foi possível guardar as alterações. Tenta novamente.' : 'Não foi possível criar o grupo. Tenta novamente.',
+  );
+  const nextOfficeId = useRef(officeDrafts.presidential.length);
   const officeFocus = useRef<number | 'add' | null>(null);
-  const nextDecreeId = useRef(0);
+  const nextDecreeId = useRef(decreeDrafts.length);
   const decreeFocus = useRef<number | 'add' | null>(null);
   const fieldId = useId();
   const fieldErrors: Record<string, string | undefined> = {
@@ -230,8 +237,9 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident }: Cre
 
   return (
     <DialogFrame
-      title="Criar grupo"
-      description="Dá um nome ao teu grupo e escolhe como os membros o vão gerir."
+      title={editing ? 'Editar rascunho' : 'Criar grupo'}
+      description={editing ? 'Ao guardar alterações, o convite atual é substituído e a pessoa terá de aceitar de novo.'
+        : 'Dá um nome ao teu grupo e escolhe como os membros o vão gerir.'}
       icon={<Plus size={22} />}
       onClose={onClose}
       pending={pending}
@@ -266,7 +274,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident }: Cre
               </div>
             </fieldset>
 
-            <fieldset className="td-choices" aria-describedby={`${fieldId}-admission-hint`}>
+            {!editing && <fieldset className="td-choices" aria-describedby={`${fieldId}-admission-hint`}>
               <legend>Modelo de governação <RequiredMark /></legend>
               <div className="td-choices__options td-choices__options--three">
                 {modelOptions.map(({ value, Icon }) => (
@@ -284,7 +292,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident }: Cre
                   ? `A entrada exige um código de convite, o apoio de 51% dos membros e a aprovação final ${model === 'monarchy' ? 'do rei' : 'do presidente'} em funções.`
                   : 'Quem tiver o código de convite pode aderir diretamente.')}
               </p>
-            </fieldset>
+            </fieldset>}
 
             {canInvitePresident && model === 'presidential' && (
               <fieldset className="td-choices">
@@ -397,7 +405,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident }: Cre
           <div className="td-dialog__actions">
             <button className="td-action td-action--secondary" type="button" onClick={onClose} disabled={pending}>Cancelar</button>
             <button className="td-action td-action--primary" type="submit" disabled={pending || identityEditor.reading !== null}>
-              {invitePresident ? 'Guardar rascunho' : 'Criar grupo'}
+              {editing ? 'Guardar alterações' : invitePresident ? 'Guardar rascunho' : 'Criar grupo'}
             </button>
           </div>
         </footer>
@@ -479,8 +487,11 @@ export function JoinCodeDialog({ initialCode = '', isHosted, onClose, onSubmit }
   );
 }
 
-export function CloseGroupDialog({ name, onClose, onConfirm }: { name: string; onClose: () => void; onConfirm: () => DialogResult }) {
-  const { error, pending, runSubmission } = useDialogSubmission('Não foi possível encerrar o grupo. Tenta novamente.');
+export function GroupConfirmationDialog({ title, description, confirmLabel, pendingMessage, failureMessage, icon, onClose, onConfirm }: {
+  title: string; description: string; confirmLabel: string; pendingMessage: string; failureMessage: string; icon: ReactNode;
+  onClose: () => void; onConfirm: () => DialogResult;
+}) {
+  const { error, pending, runSubmission } = useDialogSubmission(failureMessage);
 
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -488,18 +499,24 @@ export function CloseGroupDialog({ name, onClose, onConfirm }: { name: string; o
   }
 
   return (
-    <DialogFrame title="Encerrar grupo" description={`${name} será arquivado. A administração pode reativá-lo.`}
-      icon={<Archive size={22} />} onClose={onClose} pending={pending} compact>
+    <DialogFrame title={title} description={description} icon={icon} onClose={onClose} pending={pending} compact>
       <form className="td-dialog__form" onSubmit={confirm}>
         <footer className="td-dialog__footer">
           {error && <p className="td-error" role="alert">{error}</p>}
-          <p className="td-dialog__status" role="status">{pending && 'A encerrar o grupo…'}</p>
+          <p className="td-dialog__status" role="status">{pending && pendingMessage}</p>
           <div className="td-dialog__actions">
             <button className="td-action td-action--secondary" data-initial-focus type="button" onClick={onClose} disabled={pending}>Cancelar</button>
-            <button className="td-action group-detail__closure-confirm" type="submit" disabled={pending}>Confirmar encerramento</button>
+            <button className="td-action group-detail__closure-confirm" type="submit" disabled={pending}>{confirmLabel}</button>
           </div>
         </footer>
       </form>
     </DialogFrame>
   );
+}
+
+export function CloseGroupDialog({ name, onClose, onConfirm }: { name: string; onClose: () => void; onConfirm: () => DialogResult }) {
+  return <GroupConfirmationDialog title="Encerrar grupo" description={`${name} será arquivado. A administração pode reativá-lo.`}
+    confirmLabel="Confirmar encerramento" pendingMessage="A encerrar o grupo…"
+    failureMessage="Não foi possível encerrar o grupo. Tenta novamente." icon={<Archive size={22} />}
+    onClose={onClose} onConfirm={onConfirm} />;
 }

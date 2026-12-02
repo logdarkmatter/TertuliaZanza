@@ -1,6 +1,6 @@
 import { isAccountProfile, type StoredAccount } from './accounts';
 import { isGroupActivity, type GroupActivity } from './activity';
-import { approveDirectAdmission, isAdmissionRequest, requestAdmission, requiresAdmissionApproval, type AdmissionRequest } from './admissions';
+import { approveDirectAdmission, getAdmissionProgress, isAdmissionRequest, requestAdmission, requiresAdmissionApproval, type AdmissionRequest } from './admissions';
 import { demoCurrentExecutiveStartedAt, demoExecutiveHistory, demoGroupStartedAt } from './demoExecutiveHistory';
 import { getGovernanceState, isGovernanceState, type GovernanceState } from './governance';
 import { createDemoRules, createRules, isGroupRules, type GroupRules } from './rules';
@@ -117,6 +117,44 @@ export function canCloseGroup(group: Group, personId: string): boolean {
 export function closeGroup(group: Group, personId: string): Group {
   if (!canCloseGroup(group, personId)) throw new Error('O perfil atual não pode encerrar este grupo.');
   return { ...group, archived: true };
+}
+
+export function leaveGroup(group: Group, personId: string): Group {
+  if (!isGroupMember(group, personId)) return group;
+  if (getGroupLeaderId(group) === personId) throw new Error('O titular em funções tem de passar o cargo antes de sair.');
+
+  const members = group.members.filter((member) => member.id !== personId);
+  const roles = group.roles.map((role) => role.personId === personId ? { ...role, personId: undefined } : role);
+  const governance = group.governance;
+  const proposal = governance?.electionProposal;
+  const options = proposal?.options.filter((option) => option.personId !== personId);
+  const electionProposal = proposal?.creatorId === personId || proposal?.proposedLeaderId === personId ||
+    (proposal?.purpose === 'leadership' && !options?.some((option) => option.personId)) ? undefined : proposal;
+  const remaining = {
+    ...group, members, roles,
+    governance: governance && {
+      ...governance,
+      delegateId: governance.delegateId === personId ? undefined : governance.delegateId,
+      electionProposal: electionProposal && {
+        ...electionProposal,
+        options: options ?? electionProposal.options,
+        supporterIds: electionProposal.supporterIds.filter((id) => id !== personId),
+      },
+    },
+  };
+  return {
+    ...remaining,
+    admissionRequests: group.admissionRequests?.map((request) => {
+      if (request.status !== 'pending') return request;
+      const votes = { ...request.votes };
+      delete votes[personId];
+      const updated = { ...request, votes };
+      const { no, required } = getAdmissionProgress(remaining, updated);
+      return requiresAdmissionApproval(remaining) && required > 0 && no >= required
+        ? { ...updated, status: 'rejected', resolvedAt: new Date().toISOString(), resolvedById: undefined }
+        : updated;
+    }),
+  };
 }
 
 export function getDemoPeople(state: State): Person[] {

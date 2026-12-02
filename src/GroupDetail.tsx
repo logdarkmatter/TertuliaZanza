@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { CalendarDays, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
+import { CalendarDays, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
 import { getGroupEvents, getLisbonDate } from './activity';
 import { canManageGroup, formatModel, getCover, governance, type Group, type GroupFeatureProps, type Person } from './domain';
-import { CloseGroupDialog } from './GroupDialogs';
+import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
 import './detail.css';
 
@@ -18,6 +18,7 @@ type GroupDetailProps = {
   onUpdate?: GroupFeatureProps['onUpdate'];
   onSaveIdentity?: (identity: GroupIdentity) => Promise<string | undefined>;
   onCloseGroup?: () => string | undefined | Promise<string | undefined>;
+  onLeaveGroup?: () => string | undefined | Promise<string | undefined>;
 };
 
 function GroupMembers({ group, actorId }: { group: Group; actorId: string }) {
@@ -217,7 +218,20 @@ function GroupClosure({ name, onCloseGroup }: { name: string; onCloseGroup: NonN
   );
 }
 
-export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup }: GroupDetailProps) {
+function LeaveGroupAction({ group, onLeave }: { group: Group; onLeave: NonNullable<GroupDetailProps['onLeaveGroup']> }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="group-detail__card group-detail__closure">
+      <button className="button group-detail__closure-trigger" type="button" onClick={() => setConfirming(true)}>Sair do grupo</button>
+      {confirming && <GroupConfirmationDialog title="Sair do grupo"
+        description={`Vais deixar de fazer parte de «${group.name}». Para voltares, aplicam-se as regras de entrada do grupo.`}
+        confirmLabel="Confirmar saída" pendingMessage="A sair do grupo…" failureMessage="Não foi possível sair do grupo. Tenta novamente."
+        icon={<LogOut size={22} />} onClose={() => setConfirming(false)} onConfirm={onLeave} />}
+    </div>
+  );
+}
+
+export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup }: GroupDetailProps) {
   const privateGroup = group.visibility === 'private';
   const VisibilityIcon = privateGroup ? LockKeyhole : Globe2;
   const nextEvent = joined && !children ? getGroupEvents(group).find((event) => event.date >= getLisbonDate()) : undefined;
@@ -279,6 +293,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
             </section>
           )}
           {onCloseGroup && <GroupClosure key={`closure:${group.id}:${actor.id}`} name={group.name} onCloseGroup={onCloseGroup} />}
+          {onLeaveGroup && <LeaveGroupAction key={`leave:${group.id}:${actor.id}`} group={group} onLeave={onLeaveGroup} />}
         </>
       )}
     </article>

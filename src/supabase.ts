@@ -37,6 +37,10 @@ type Database = {
       tz_presidential_invite: { Args: { p_token: string; p_accept?: boolean }; Returns: PresidentialInvite };
       tz_replace_presidential_invite: { Args: { p_draft_id: string; p_token: string }; Returns: string };
       tz_confirm_first_president: { Args: { p_draft_id: string; p_token: string; p_verification_code: string }; Returns: string };
+      tz_read_presidential_draft: { Args: { p_draft_id: string; p_token: string }; Returns: GroupInput };
+      tz_edit_presidential_draft: { Args: { p_draft_id: string; p_token: string; p_input: GroupInput }; Returns: string };
+      tz_delete_presidential_draft: { Args: { p_draft_id: string; p_token: string }; Returns: undefined };
+      tz_leave_group: { Args: GroupIdentifier; Returns: undefined };
       tz_join_group: { Args: { p_group_id?: string; p_code?: string }; Returns: SharedGroupJoin };
       tz_vote_on_admission: { Args: AdmissionIdentifier & { p_vote: 'yes' | 'no' }; Returns: unknown };
       tz_decide_admission: { Args: AdmissionIdentifier & { p_approved: boolean }; Returns: unknown };

@@ -25,7 +25,8 @@ import { AvatarImage } from './ProfileAvatar';
 import { nominationError, PresidentialDrafts, PresidentialInvitation } from './PresidentialNominations';
 import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
 import {
-  canCloseGroup, closeGroup, createGroup, currentUser, formatModel, getCover, getDemoPeople, isGroupMember, isPlatformAdmin, joinByCode, joinGroup,
+  canCloseGroup, closeGroup, createGroup, currentUser, formatModel, getCover, getDemoPeople, getGroupLeaderId, isGroupMember, isPlatformAdmin,
+  joinByCode, joinGroup, leaveGroup,
   loadState, prototypeStorageKey, resolveGroupId, saveState,
 } from './domain';
 import type { Group, GroupFeatureProps, GroupInput, GroupJoinResult, Person, State } from './domain';
@@ -757,6 +758,28 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     return error;
   }
 
+  async function leaveCurrentGroup(entry: Group) {
+    if (account) {
+      const error = await updateSharedGroup(account.client.rpc('tz_leave_group', { p_group_id: entry.id }));
+      if (error) return error;
+    } else {
+      try {
+        const current = readCurrentState();
+        const next = {
+          ...current,
+          groups: current.groups.map((group) => group.id === entry.id ? leaveGroup(group, actor.id) : group),
+        };
+        if (!getDemoPeople(next).some(({ id }) => id === actor.id)) next.profiles = [...(next.profiles ?? []), actor];
+        saveState(next);
+        setState(next);
+      } catch (error) {
+        return error instanceof Error ? error.message : 'Não foi possível sair do grupo.';
+      }
+    }
+    window.location.hash = '#/';
+    setToast({ text: 'Saíste do grupo.' });
+  }
+
   function saveSharedIdentity(group: Group, changes: GroupIdentity) {
     const identity = Object.fromEntries(Object.entries(changes).map(([field, value]) => [field, value ?? null]));
     return updateSharedGroup(account!.client.rpc('tz_update_group_identity', {
@@ -872,6 +895,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
             <GroupDetail group={visibleGroup} joined={joined} actor={actor}
               onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
               onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id) ? () => closeCurrentGroup(visibleGroup) : undefined}
+              onLeaveGroup={joined && getGroupLeaderId(visibleGroup) !== actor.id ? () => leaveCurrentGroup(visibleGroup) : undefined}
               overviewActions={!account && joined && route.section === 'overview' ? <ElectionSummary group={visibleGroup} actor={actor}
                 electionsHref={groupLink(visibleGroup, 'elections')} /> : undefined}
               onSaveIdentity={account ? (changes) => saveSharedIdentity(visibleGroup, changes) : undefined}

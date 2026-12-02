@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Trash2 } from 'lucide-react';
 import { FieldError, FieldLabel } from './AccountFields';
+import type { GroupInput } from './domain';
+import { CreateGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { getShareUrl } from './share';
 import type { AccountClient, PresidentialDraft, PresidentialInvite } from './supabase';
 import './nominations.css';
@@ -23,6 +26,8 @@ function DraftCard({ client, draft, reload, onActivated }: {
   const [replacementError, setReplacementError] = useState('');
   const [linkFeedback, setLinkFeedback] = useState<'copied' | 'manual'>();
   const [replacing, setReplacing] = useState(false);
+  const [editing, setEditing] = useState<GroupInput>();
+  const [deleting, setDeleting] = useState(false);
   const inputId = useId();
   const codeInput = useRef<HTMLInputElement>(null);
   const link = getShareUrl(`/presidency?${new URLSearchParams({ token: draft.token })}`);
@@ -50,6 +55,40 @@ function DraftCard({ client, draft, reload, onActivated }: {
       setPending(false);
       setReplacing(false);
     }
+  }
+
+  async function openEdit() {
+    if (pending) return;
+    setPending(true);
+    setReplacementError('');
+    try {
+      const { data, error: serverError } = await client.rpc('tz_read_presidential_draft', {
+        p_draft_id: draft.id, p_token: draft.token,
+      });
+      if (data) setEditing(data);
+      else setReplacementError(nominationError(serverError, 'Não foi possível abrir o rascunho.'));
+    } catch {
+      setReplacementError('Não foi possível abrir o rascunho.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function saveDraft(input: GroupInput) {
+    const { error: serverError } = await client.rpc('tz_edit_presidential_draft', {
+      p_draft_id: draft.id, p_token: draft.token, p_input: input,
+    });
+    if (serverError) return nominationError(serverError, 'Não foi possível guardar as alterações.');
+    setEditing(undefined);
+    reload();
+  }
+
+  async function deleteDraft() {
+    const { error: serverError } = await client.rpc('tz_delete_presidential_draft', {
+      p_draft_id: draft.id, p_token: draft.token,
+    });
+    if (serverError) return nominationError(serverError, 'Não foi possível apagar o rascunho.');
+    reload();
   }
 
   async function activate(event: FormEvent<HTMLFormElement>) {
@@ -102,6 +141,8 @@ function DraftCard({ client, draft, reload, onActivated }: {
           <button type="button" className="button button--quiet" disabled={pending} onClick={() => { setReplacing(true); setReplacementError(''); }}>
             Gerar novo convite
           </button>
+          <button type="button" className="button button--quiet" disabled={pending} onClick={() => void openEdit()}>Editar rascunho</button>
+          <button type="button" className="button activity-danger" disabled={pending} onClick={() => setDeleting(true)}>Apagar rascunho</button>
         </div>
       )}
       {replacing && (
@@ -120,6 +161,12 @@ function DraftCard({ client, draft, reload, onActivated }: {
           <input value={link} readOnly onFocus={(event) => event.currentTarget.select()} />
         </label>
       )}
+      {editing && <CreateGroupDialog initialDraft={editing} onClose={() => setEditing(undefined)} onSubmit={saveDraft} />}
+      {deleting && <GroupConfirmationDialog title="Apagar rascunho"
+        description={`O rascunho «${draft.name}» será apagado e o link de nomeação deixa de funcionar.`}
+        confirmLabel="Confirmar eliminação" pendingMessage="A apagar o rascunho…"
+        failureMessage="Não foi possível apagar o rascunho. Tenta novamente." icon={<Trash2 size={22} />}
+        onClose={() => setDeleting(false)} onConfirm={deleteDraft} />}
     </article>
   );
 }
