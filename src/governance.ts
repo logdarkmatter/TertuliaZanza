@@ -1,4 +1,5 @@
-import { canAppointActingLeader, canEditExecutive, canManageGroup, formatModel, getGroupLeaderId, isGroupMember } from './domain';
+import { canAppointActingLeader, canEditExecutive, canManageGroup, formatModel, getGroupLeaderId,
+  getGroupOfficeLimitMessage, isGroupMember, maximumGroupOffices } from './domain';
 import type { Group, Model, Role } from './domain';
 
 type ElectionOption = { id: string; label: string; personId?: string };
@@ -34,7 +35,7 @@ export type ElectionProposal = ElectionQuestion & {
   memberCount?: number;
 };
 
-type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'delegation' | 'handover';
+type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'remove-office' | 'delegation' | 'handover';
 
 export type ExecutiveSnapshot = {
   id: string;
@@ -64,7 +65,7 @@ export type ElectionDraft = (
 ) & { durationMinutes?: number };
 
 const electionStatuses: ElectionStatus[] = ['open', 'applied', 'rejected'];
-const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office', 'delegation', 'handover'];
+const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office', 'remove-office', 'delegation', 'handover'];
 const minuteInMilliseconds = 60 * 1_000;
 export const defaultElectionDurationInMinutes = 24 * 60;
 
@@ -397,12 +398,17 @@ export function delegateExecutive(group: Group, actorId: string, personId?: stri
   return saveExecutiveChange(group, { ...group, governance: { ...data, delegateId: personId } }, 'delegation', now);
 }
 
-export function appointOffice(group: Group, actorId: string, officeId: string | number, personId?: string, now = new Date().toISOString(), administrator?: boolean): Group {
+function editableOffice(group: Group, actorId: string, officeId: string | number, administrator?: boolean) {
   if (!canEditExecutive(group, actorId, administrator)) throw new Error('O teu perfil só pode consultar o executivo.');
   const index = typeof officeId === 'string' ? group.roles.findIndex((entry) => entry.id === officeId) : officeId;
   const role = group.roles[index];
   if (!role) throw new Error('Este cargo já não está disponível.');
   if (isLeadershipRole(role)) throw new Error('Este cargo é definido por eleição.');
+  return { role, index };
+}
+
+export function appointOffice(group: Group, actorId: string, officeId: string | number, personId?: string, now = new Date().toISOString(), administrator?: boolean): Group {
+  const { role, index } = editableOffice(group, actorId, officeId, administrator);
   if (personId && !isGroupMember(group, personId)) throw new Error('Escolhe um membro do grupo.');
   if (role.personId === personId) return group;
 
@@ -413,6 +419,9 @@ export function appointOffice(group: Group, actorId: string, officeId: string | 
 export function addOffice(group: Group, actorId: string, name: string, now = new Date().toISOString(), parentRoleId?: string, administrator?: boolean): Group {
   if (group.model === 'assembly') throw new Error('A Anarquia funciona em assembleia.');
   if (!canEditExecutive(group, actorId, administrator)) throw new Error('O teu perfil só pode consultar o executivo.');
+  if (group.roles.filter((role) => !isLeadershipRole(role)).length >= maximumGroupOffices) {
+    throw new Error(getGroupOfficeLimitMessage(group.model));
+  }
   const area = name.trim();
   if (!area) throw new Error('Escreve um nome para o cargo.');
 
@@ -428,6 +437,14 @@ export function addOffice(group: Group, actorId: string, name: string, now = new
     parentRoleId,
   };
   return saveExecutiveChange(group, { ...group, roles: [...group.roles, office] }, 'new-office', now);
+}
+
+export function removeOffice(group: Group, actorId: string, officeId: string | number,
+  now = new Date().toISOString(), administrator?: boolean): Group {
+  const { index, role } = editableOffice(group, actorId, officeId, administrator);
+  const roles = group.roles.filter((_, position) => position !== index).map((entry) =>
+    role.id && entry.parentRoleId === role.id ? { ...entry, parentRoleId: role.parentRoleId } : entry);
+  return saveExecutiveChange(group, { ...group, roles }, 'remove-office', now);
 }
 
 export function getElectionTitle(election: ElectionQuestion): string {

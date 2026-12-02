@@ -81,7 +81,7 @@ const groupSections = [
   { id: 'agenda', label: 'Agenda', icon: CalendarDays },
   { id: 'gossip', label: 'Gossip', icon: MessagesSquare },
 ] as const;
-type GroupSection = (typeof groupSections)[number]['id'] | 'executive-history';
+type GroupSection = (typeof groupSections)[number]['id'] | 'executive-history' | 'executive-council';
 const communicationsLabels: Record<Group['model'], string> = {
   presidential: 'Comunicações do Estado',
   monarchy: 'Comunicados da Coroa',
@@ -103,12 +103,13 @@ function readRoute(): Route {
     return { page: path === '/login' ? 'login' : 'register', next: getAccessDestination(new URLSearchParams(query).get('next')) };
   }
   if (path === '/join') return { page: 'join', code: new URLSearchParams(query).get('code') ?? '' };
-  const groupPath = /^\/(?:groups|tertulia)\/([^/]+)(?:\/(executive\/history|agenda\/[^/]+|[^/]+))?$/.exec(path);
+  const groupPath = /^\/(?:groups|tertulia)\/([^/]+)(?:\/(executive\/(?:history|council)|agenda\/[^/]+|[^/]+))?$/.exec(path);
   if (groupPath) {
     const area = groupPath[2];
     const eventId = area?.startsWith('agenda/') ? area.slice('agenda/'.length) : undefined;
-    const section = eventId ? 'agenda' : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
-      : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
+    const section = eventId ? 'agenda'
+      : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
+      : area === 'executive/council' ? 'executive-council' : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
     const noticeId = section === 'decrees' || section === 'communications' || section === 'zanza-award'
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
@@ -117,7 +118,8 @@ function readRoute(): Route {
 }
 
 function groupLink(group: Pick<Group, 'id'>, section: GroupSection = 'overview') {
-  const path = section === 'executive-history' ? '/executive/history' : section === 'overview' ? '' : `/${section}`;
+  const path = section === 'executive-history' ? '/executive/history'
+    : section === 'executive-council' ? '/executive/council' : section === 'overview' ? '' : `/${section}`;
   return `#/groups/${group.id}${path}`;
 }
 
@@ -407,7 +409,8 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
   return (
     <nav className="group-tabs" aria-label="Áreas do grupo">
       {groupSections.map(({ id, label, icon: Icon }) => (
-        <a key={id} href={groupLink(group, id)} aria-current={section === id || (id === 'executive' && section === 'executive-history') ? 'page' : undefined}>
+        <a key={id} href={groupLink(group, id)} aria-current={section === id ||
+          (id === 'executive' && (section === 'executive-history' || section === 'executive-council')) ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" />{id === 'communications' ? communicationsLabels[group.model] : label}
           {id === 'admissions' && pending > 0 && <span className="group-tabs__count" aria-label={`${pending} ${pending === 1 ? 'pedido pendente' : 'pedidos pendentes'}`}>{pending}</span>}
         </a>
@@ -416,7 +419,8 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
   );
 }
 
-function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, client, sharedCalendar, sharedElections, administrator, isHosted, legacyDecrees, ...props }: GroupFeatureProps & {
+function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, client, sharedCalendar, sharedElections,
+  administrator, isHosted, legacyDecrees, refreshGroups, ...props }: GroupFeatureProps & {
   section: GroupSection; eventId?: string; noticeId?: string; invitation?: ReactNode; admission?: HostedAdmission;
   saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
   handover?: (successorId: string) => Promise<string | undefined>;
@@ -424,6 +428,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
   sharedCalendar?: HostedCalendarActions;
   sharedElections?: SharedElections;
   legacyDecrees?: Decree[];
+  refreshGroups: () => Promise<void>;
 }) {
   const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
   switch (section) {
@@ -441,9 +446,11 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <ZanzaAwardPanel group={props.group} client={client} noticeId={noticeId} />;
     case 'executive':
     case 'executive-history':
+    case 'executive-council':
       return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}
-        section={section === 'executive' ? 'management' : 'history'}
-        managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')} />;
+        section={section === 'executive' ? 'management' : section === 'executive-council' ? 'council' : 'history'}
+        managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')}
+        councilHref={groupLink(props.group, 'executive-council')} onRefreshGroup={refreshGroups} />;
     case 'agenda':
       return <GroupActivityPanel {...props} section={section} eventId={eventId} sharedCalendar={sharedCalendar} />;
     case 'gossip':
@@ -967,6 +974,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
                   eventId={route.eventId} noticeId={route.noticeId} group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
                   administrator={administrator} isHosted={!!account} saveExecutive={account ? saveSharedExecutive : undefined}
                   client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)} sharedElections={sharedElections}
+                  refreshGroups={refresh}
                   legacyDecrees={browserFeatures[visibleGroup.id]?.rules?.decrees}
                   handover={account ? (successorId) => updateSharedGroup(account.client.rpc('tz_handover_group', {
                     p_group_id: visibleGroup.id, p_successor_id: successorId, p_expected_revision: visibleGroup.executiveRevision ?? 0,

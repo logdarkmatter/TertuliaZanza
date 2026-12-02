@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { Archive, Crown, Globe2, KeyRound, Landmark, LockKeyhole, Plus, UsersRound, X } from 'lucide-react';
 import { FieldError, FieldLabel, RequiredMark } from './AccountFields';
 import { requiresAdmissionApproval } from './admissions';
-import { governance } from './domain';
+import { getGroupOfficeLimitMessage, governance, maximumGroupOffices } from './domain';
 import type { GroupInput, Model, Visibility } from './domain';
 import { useFormValidation } from './formValidation';
 import { IdentityMediaFields, useIdentityMedia } from './IdentityMediaFields';
@@ -181,6 +181,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
   }, [fieldId, decreeDrafts]);
 
   function addOffice(officeModel: OfficeModel) {
+    if (officeDrafts[officeModel].length >= maximumGroupOffices) return;
     const office = { id: nextOfficeId.current++, name: '' };
     officeFocus.current = office.id;
     setOfficeDrafts((previous) => ({ ...previous, [officeModel]: [...previous[officeModel], office] }));
@@ -224,7 +225,11 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
     setFormError('');
     if (!validation.check()) return;
 
-    const offices = model === 'assembly' ? [] : officeDrafts[model].map((office) => office.name);
+    const offices = model === 'assembly' ? [] : officeDrafts[model].map((office) => office.name.trim()).filter(Boolean);
+    if (offices.length > maximumGroupOffices) {
+      setFormError(getGroupOfficeLimitMessage(model));
+      return;
+    }
     void runSubmission(() => identityEditor.prepareValues().then((identity) => onSubmit({
       name: name.trim(),
       description: description.trim(),
@@ -319,7 +324,9 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
               <fieldset className="td-choices" aria-describedby={`${fieldId}-offices-hint`}>
                 <legend>{officeLabels[model].title} <span className="td-optional">Opcional</span></legend>
                 <div className="td-offices">
-                  <p id={`${fieldId}-offices-hint`} className="td-field__hint">Podes preencher os cargos mais tarde.</p>
+                  <p id={`${fieldId}-offices-hint`} className="td-field__hint">
+                    {getGroupOfficeLimitMessage(model)} Podes preencher os cargos mais tarde.
+                  </p>
                   {officeDrafts[model].length > 0 && (
                     <ul className="td-offices__list">
                       {officeDrafts[model].map((office, index) => (
@@ -349,6 +356,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
                     id={`${fieldId}-office-add`}
                     className="td-action td-action--secondary td-offices__add"
                     type="button"
+                    disabled={officeDrafts[model].length >= maximumGroupOffices}
                     onClick={() => addOffice(model)}
                   >
                     <Plus size={17} aria-hidden="true" /> {officeLabels[model].add}

@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { CheckCircle2, LockKeyhole, UsersRound } from 'lucide-react';
+import { getGroupLeaderId, maximumGroupOffices } from './domain';
+import type { Group } from './domain';
+import { defaultElectionDurationInMinutes } from './governance';
+import type { AccountClient } from './supabase';
+import './governance.css';
+
+type CouncilSeat = { id: string; title: string; holderId?: string; available: boolean; endsAt?: string };
+type CouncilNominee = {
+  id: string; title: string; name: string; hasVoted?: boolean; outcome?: 'approved' | 'rejected' | 'unavailable'; yes?: number; no?: number;
+};
+type CouncilElection = { id: string; closesAt: string; closedAt?: string; eligible: boolean; nominees: CouncilNominee[] };
+export type ZanzaCouncilState = { executiveRevision: number; canNominate: boolean; seats: CouncilSeat[]; elections: CouncilElection[] };
+
+const dateFormat = new Intl.DateTimeFormat('pt-PT', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
+});
+
+function CouncilBallot({ nominee, canVote, busy, onVote }: {
+  nominee: CouncilNominee; canVote: boolean; busy: boolean; onVote: (id: string, approved: boolean) => void;
+}) {
+  const [choice, setChoice] = useState<'yes' | 'no'>();
+  return (
+    <article className="gv-card gv-card--ballot">
+      <div className="gv-card__heading"><h3>{nominee.name}</h3><p>{nominee.title}</p></div>
+      {nominee.hasVoted ? <p className="gv-message" role="status"><CheckCircle2 size={18} aria-hidden="true" /> Voto registado</p> :
+        canVote && <form className="gv-form" onSubmit={(event) => {
+          event.preventDefault();
+          if (choice && !busy) onVote(nominee.id, choice === 'yes');
+        }}>
+          <fieldset className="gv-choices" disabled={busy}>
+            <legend>Aprovas esta nomeação?</legend>
+            <div className="gv-candidates">
+              <label className="gv-choice"><input type="radio" name={nominee.id} required checked={choice === 'yes'}
+                onChange={() => setChoice('yes')} /> Sim</label>
+              <label className="gv-choice"><input type="radio" name={nominee.id} required checked={choice === 'no'}
+                onChange={() => setChoice('no')} /> Não</label>
+            </div>
+          </fieldset>
+          <button type="submit" className="button button--primary gv-action" disabled={!choice || busy}>
+            <LockKeyhole size={16} aria-hidden="true" /> Registar voto
+          </button>
+        </form>}
+    </article>
+  );
+}
+
+function CouncilHistory({ elections }: { elections: CouncilElection[] }) {
+  return (
+    <section className="gv-list" aria-label="Histórico do Conselho Zanza">
+      <h3>Histórico do Conselho Zanza</h3>
+      {elections.length === 0 && <p className="gv-card gv-muted">Ainda não há resultados.</p>}
+      {elections.map((election, index) => (
+        <details key={election.id} className="gv-card gv-card--fold" open={index === 0 || undefined}>
+          <summary className="gv-summary"><strong>Apuramento de{' '}
+            <time dateTime={election.closedAt}>{dateFormat.format(new Date(election.closedAt!))}</time></strong></summary>
+          <div className="gv-fold__body">
+            <dl className="gv-stat-list">
+              {election.nominees.map((nominee) => (
+                <div key={nominee.id}>
+                  <dt>{nominee.name} · {nominee.title}</dt>
+                  <dd>{nominee.outcome === 'approved' ? 'Aprovado' : nominee.outcome === 'unavailable' ? 'Sem efeito' : 'Rejeitado'}
+                    {' · '}{nominee.yes ?? 0} Sim · {nominee.no ?? 0} Não</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </details>
+      ))}
+    </section>
+  );
+}
+
+export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
+  group: Group; client?: AccountClient; onRefreshGroup?: () => Promise<void>;
+}) {
+  const [state, setState] = useState<ZanzaCouncilState>();
+  const [loadError, setLoadError] = useState(false);
+  const [writeError, setWriteError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [nominees, setNominees] = useState<Record<string, string>>({});
+  const [duration, setDuration] = useState(String(defaultElectionDurationInMinutes));
+  const pending = useRef<AbortController | null>(null);
+  const groupId = group.id;
+  const revision = group.executiveRevision;
+  const presidentId = getGroupLeaderId(group);
+  const active = state?.elections.find(({ closedAt }) => !closedAt);
+  const closesAt = active?.closesAt;
+  const availableSeats = state?.seats.filter(({ available }) => available) ?? [];
+  const nomination = Object.fromEntries(availableSeats.flatMap(({ id }) => nominees[id] ? [[id, nominees[id]]] : []));
+
+  const refresh = useCallback(async () => {
+    if (!client) return;
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    try {
+      const { data, error } = await client.rpc('tz_group_zanza_council', { p_group_id: groupId }).abortSignal(request.signal);
+      if (request.signal.aborted) return;
+      if (error || !data) throw error ?? new Error('Empty council');
+      setState(data);
+      setLoadError(false);
+      if (data.executiveRevision !== revision) await onRefreshGroup?.();
+    } catch {
+      if (!request.signal.aborted) setLoadError(true);
+    } finally {
+      if (pending.current === request) pending.current = null;
+    }
+  }, [client, groupId, revision, onRefreshGroup]);
+
+  useEffect(() => {
+    if (!client) return;
+    function check() {
+      if (!pending.current && document.visibilityState === 'visible') void refresh();
+    }
+    void refresh();
+    const interval = window.setInterval(check, 15_000);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      pending.current?.abort();
+      window.clearInterval(interval);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [client, refresh]);
+
+  useEffect(() => {
+    if (!closesAt) return;
+    const delay = Date.parse(closesAt) - Date.now();
+    if (delay < 0 || delay > 2_147_483_000) return;
+    const timer = window.setTimeout(() => void refresh(), delay + 250);
+    return () => window.clearTimeout(timer);
+  }, [closesAt, refresh]);
+
+  async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
+    if (busy) return false;
+    setBusy(true);
+    setWriteError('');
+    const fallback = 'Não foi possível guardar a alteração. Tenta novamente.';
+    try {
+      const { error } = await action;
+      await refresh();
+      if (error) {
+        setWriteError(['22023', '42501'].includes(error.code ?? '') ? error.message : fallback);
+        return false;
+      }
+      return true;
+    } catch {
+      setWriteError(fallback);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function propose(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!client || !Object.keys(nomination).length) return;
+    const saved = await write(client.rpc('tz_nominate_zanza_council', {
+      p_group_id: groupId, p_nominees: nomination, p_duration_minutes: Number(duration),
+    }));
+    if (saved) setNominees({});
+  }
+
+  return (
+    <section className="gv-panel" aria-labelledby="zanza-council-heading">
+      <header className="gv-heading">
+        <UsersRound size={23} aria-hidden="true" />
+        <div><h3 id="zanza-council-heading">Conselho Zanza</h3>
+          <p>O presidente propõe os titulares dos ministérios. Cada nome vai a voto secreto e precisa de mais votos «Sim» do que «Não». O mandato dos eleitos dura um ano.</p>
+        </div>
+      </header>
+      <details className="gv-card gv-card--fold">
+        <summary className="gv-summary"><strong>Competências do Conselho</strong></summary>
+        <ul className="gv-fold__body">
+          <li>Apoiar o presidente nas decisões importantes</li><li>Ajudar a organizar jantares e eventos</li>
+          <li>Mediar conflitos quando o presidente falhar</li><li>Mandar bitaites com ar de autoridade</li>
+        </ul>
+      </details>
+      {!client && <p className="gv-card gv-muted">As votações do Conselho estão disponíveis nos grupos partilhados com sessão iniciada.</p>}
+      {client && !state && !loadError && <p role="status">A carregar o Conselho Zanza…</p>}
+      {loadError && <div className="gv-card">
+        <p role="alert">Não foi possível carregar o Conselho Zanza.</p>
+        <button type="button" className="button button--quiet" onClick={() => void refresh()}>Tentar novamente</button>
+      </div>}
+      {writeError && <p className="gv-error" role="alert">{writeError}</p>}
+
+      {state && <section className="gv-card" aria-label="Composição do Conselho Zanza">
+        <h3>Composição atual</h3>
+        {state.seats.length === 0 ? <p className="gv-muted">Adiciona os ministérios em Gestão do executivo.</p> :
+          <dl className="gv-stat-list">
+            {state.seats.map((seat) => (
+              <div key={seat.id}><dt>{seat.title}</dt>
+                <dd>{group.members.find(({ id }) => id === seat.holderId)?.name ?? 'Por preencher'}
+                  {seat.endsAt && <> · até <time dateTime={seat.endsAt}>{dateFormat.format(new Date(seat.endsAt))}</time></>}
+                </dd>
+              </div>
+            ))}
+          </dl>}
+      </section>}
+
+      {active && <section className="gv-list" aria-label="Votação do Conselho">
+        <h3>Votação aberta</h3>
+        <p className="gv-muted">Até <time dateTime={active.closesAt}>{dateFormat.format(new Date(active.closesAt))}</time> (Lisboa).</p>
+        {!active.eligible && <p className="gv-muted">O teu perfil entrou depois da abertura. Podes acompanhar o resultado.</p>}
+        {active.nominees.map((nominee) => (
+          <CouncilBallot key={nominee.id} nominee={nominee} canVote={active.eligible} busy={busy}
+            onVote={(id, approved) => { if (client) void write(client.rpc('tz_vote_zanza_council', {
+              p_group_id: groupId, p_nominee_id: id, p_approved: approved,
+            })); }} />
+        ))}
+      </section>}
+
+      {state && !active && state.canNominate && state.seats.length > maximumGroupOffices &&
+        <p className="gv-card gv-muted">Reduz o executivo a quatro ministérios para abrir a votação.</p>}
+      {state && !active && state.canNominate && state.seats.length <= maximumGroupOffices && availableSeats.length > 0 &&
+        <form className="gv-card gv-form" onSubmit={propose}>
+          <h3>Propor titulares</h3>
+          <div className="gv-form__columns">
+            {availableSeats.map((seat) => (
+              <label key={seat.id} className="gv-field">
+                <span>{seat.title}</span>
+                <select value={nominees[seat.id] ?? ''} disabled={busy}
+                  onChange={(event) => setNominees((previous) => ({ ...previous, [seat.id]: event.target.value }))}>
+                  <option value="">Sem nomeação</option>
+                  {group.members.filter((person) => person.id !== presidentId && !state.seats.some((other) =>
+                    other.id !== seat.id && (other.holderId === person.id || nomination[other.id] === person.id))).map((person) =>
+                    <option key={person.id} value={person.id}>{person.name}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          <label className="gv-field gv-deadline-field"><span>Duração da votação (minutos)</span>
+            <input type="number" min="1" max="2147483647" step="1" required value={duration} disabled={busy}
+              onChange={(event) => setDuration(event.target.value)} />
+          </label>
+          <button type="submit" className="button button--primary gv-action" disabled={busy || !Object.keys(nomination).length}>Abrir votação</button>
+        </form>}
+      {state && <CouncilHistory elections={state.elections.filter(({ closedAt }) => closedAt)} />}
+    </section>
+  );
+}

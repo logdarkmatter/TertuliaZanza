@@ -8,6 +8,12 @@ import { createDemoRules, createRules, isGroupRules, type GroupRules } from './r
 
 export type Model = 'assembly' | 'monarchy' | 'presidential';
 export type Visibility = 'public' | 'private';
+export const maximumGroupOffices = 4;
+
+export function getGroupOfficeLimitMessage(model: Model): string {
+  return model === 'monarchy' ? `O rei pode ter até ${maximumGroupOffices} conselheiros.`
+    : `O grupo pode ter até ${maximumGroupOffices} ministérios.`;
+}
 
 export type Person = {
   id: string;
@@ -491,12 +497,13 @@ export function createGroup(state: State, input: GroupInput, actor: Person = cur
 
   const roles: Role[] = [];
   if (input.model !== 'assembly') {
+    const offices = input.offices.map((office) => office.trim()).filter(Boolean);
+    if (offices.length > maximumGroupOffices) throw new Error(getGroupOfficeLimitMessage(input.model));
     const presidential = input.model === 'presidential';
     roles.push({ id: crypto.randomUUID(), title: presidential ? 'Presidente' : 'Rei', personId: actor.id, kind: presidential ? 'president' : 'king' });
     const position = presidential ? 'Ministro' : 'Conselheiro';
-    for (const office of input.offices) {
-      const area = office.trim();
-      if (area) roles.push({ id: crypto.randomUUID(), title: `${position} · ${area}`, kind: presidential ? 'minister' : 'councilor' });
+    for (const area of offices) {
+      roles.push({ id: crypto.randomUUID(), title: `${position} · ${area}`, kind: presidential ? 'minister' : 'councilor' });
     }
   }
 
