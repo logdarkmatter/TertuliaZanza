@@ -64,7 +64,7 @@ const faq = [
       },
       {
         title: 'Como funciona o Gossip?',
-        answer: 'Podes publicar um gossip anónimo por dia. Nesta versão, o mural e os posts de eventos ficam guardados no navegador que usas.',
+        answer: 'Podes publicar um gossip anónimo por grupo por dia, segundo a hora de Lisboa. Os membros veem o conteúdo sem o nome do autor. Os eventos têm as suas próprias publicações e nelas o autor aparece identificado.',
       },
       {
         title: 'O que é o Zanza de Ouro?',

@@ -425,9 +425,9 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
 }
 
 function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, saveTerm, client, sharedCalendar, sharedElections,
-  administrator, isHosted, legacyDecrees, legacyConstitution, refreshGroups, ...props }: GroupFeatureProps & {
+  administrator, legacyDecrees, legacyConstitution, refreshGroups, ...props }: GroupFeatureProps & {
   section: GroupSection; eventId?: string; noticeId?: string; invitation?: ReactNode; admission?: HostedAdmission;
-  saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
+  saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean;
   handover?: (successorId: string) => Promise<string | undefined>;
   saveTerm?: (months: number) => Promise<string | undefined>;
   client?: AccountClient;
@@ -437,7 +437,6 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
   legacyConstitution?: RuleVersion[];
   refreshGroups: () => Promise<void>;
 }) {
-  const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
   switch (section) {
     case 'members':
       return <GroupMembersPanel group={props.group} actor={props.actor} client={client} refreshGroups={refreshGroups} noticeId={noticeId} />;
@@ -468,7 +467,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
     case 'agenda':
       return <GroupActivityPanel {...props} section={section} eventId={eventId} noticeId={noticeId} client={client} sharedCalendar={sharedCalendar} />;
     case 'gossip':
-      return <>{localNotice}<GroupActivityPanel {...props} section={section} eventId={eventId} /></>;
+      return <GroupActivityPanel {...props} section={section} client={client} />;
     default:
       return null;
   }
@@ -1002,7 +1001,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
               {(joined || executiveAdministrator) && route.section !== 'overview' ? (
                 <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
                   eventId={route.eventId} noticeId={route.noticeId} group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
-                  administrator={administrator} isHosted={!!account} saveExecutive={account ? saveSharedExecutive : undefined}
+                  administrator={administrator} saveExecutive={account ? saveSharedExecutive : undefined}
                   client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)} sharedElections={sharedElections}
                   refreshGroups={refresh}
                   legacyDecrees={browserFeatures[visibleGroup.id]?.rules?.decrees}

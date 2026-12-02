@@ -15,6 +15,7 @@ import type { GroupExpulsionsState } from './GroupMembersPanel';
 import type { GroupMotionsState, MotionKind } from './GroupMotionsPanel';
 import type { ConstitutionState } from './GroupConstitutionPanel';
 import type { AgendaPollsState } from './AgendaPollsPanel';
+import type { EventPostAction, SharedSocialSection, SharedSocialState } from './sharedSocial';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -97,6 +98,12 @@ type Database = {
         Returns: undefined;
       };
       tz_vote_agenda_poll: { Args: GroupIdentifier & { p_poll_id: string; p_option: number }; Returns: undefined };
+      tz_group_shared_social: { Args: GroupIdentifier & { p_section: SharedSocialSection }; Returns: SharedSocialState };
+      tz_write_event_post: {
+        Args: GroupIdentifier & { p_event_id: string; p_post_id: string; p_action: EventPostAction; p_text: string | null };
+        Returns: undefined;
+      };
+      tz_publish_shared_gossip: { Args: GroupIdentifier & { p_text: string }; Returns: undefined };
       tz_group_official_content: { Args: GroupIdentifier; Returns: OfficialContent };
       tz_official_notifications: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_expulsions: { Args: Record<never, never>; Returns: OfficialNotification[] };
@@ -106,6 +113,7 @@ type Database = {
       tz_official_notifications_with_term_settings: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_council_terms: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_agenda_polls: { Args: Record<never, never>; Returns: OfficialNotification[] };
+      tz_official_notifications_with_model_changes: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;

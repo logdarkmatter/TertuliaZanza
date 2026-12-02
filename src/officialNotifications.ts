@@ -11,7 +11,8 @@ export type OfficialNotification = {
     | 'admission-approved' | 'admission-rejected' | 'member-joined'
     | 'presidential-term-ending' | 'presidential-election-open' | 'presidential-election-result'
     | 'council-election-open' | 'council-election-result' | 'council-term-ended' | 'council-nominations-needed'
-    | 'royal-term-ending' | 'royal-election-open' | 'royal-election-result' | 'agenda-poll-open' | 'agenda-poll-result';
+    | 'royal-term-ending' | 'royal-election-open' | 'royal-election-result' | 'agenda-poll-open' | 'agenda-poll-result'
+    | 'model-election-open' | 'model-election-result';
   groupId: string;
   groupName: string;
   contentId: string;
@@ -54,6 +55,8 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   'royal-election-result': { label: 'Resultado da eleição para rei', section: 'elections' },
   'agenda-poll-open': { label: 'Nova votação na agenda', section: 'agenda' },
   'agenda-poll-result': { label: 'Resultado da votação da agenda', section: 'agenda' },
+  'model-election-open': { label: 'Votação para mudar o modelo aberta', section: 'elections' },
+  'model-election-result': { label: 'Resultado da votação para mudar o modelo', section: 'elections' },
 };
 
 export function getOfficialNotificationLink(notice: OfficialNotification) {
@@ -98,7 +101,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      let { data, error } = await client.rpc('tz_official_notifications_with_agenda_polls').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_model_changes').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications_with_agenda_polls').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && error?.code === 'PGRST202') {
         ({ data, error } = await client.rpc('tz_official_notifications_with_council_terms').abortSignal(request.signal));
       }

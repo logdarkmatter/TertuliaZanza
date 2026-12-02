@@ -14,6 +14,8 @@ import type { Group, GroupFeatureProps, Person } from './domain';
 import { useFormValidation } from './formValidation';
 import { getShareUrl } from './share';
 import type { HostedCalendarActions } from './sharedCalendars';
+import { useSharedSocial } from './sharedSocial';
+import type { SharedSocialActions } from './sharedSocial';
 import type { AccountClient } from './supabase';
 import { getDemoOfficialNotifications, getOfficialNotificationLink, useOfficialNotifications } from './officialNotifications';
 import { PersonAvatar } from './ProfileAvatar';
@@ -110,19 +112,29 @@ function EventAttendees({ group, event, expanded }: { group: Group; event: Group
 function DiscussionPost({ post, editable, onEdit, onDelete }: {
   post: EventPost;
   editable: boolean;
-  onEdit: (message: string) => string | undefined;
-  onDelete: () => string | undefined;
+  onEdit: (message: string) => string | undefined | Promise<string | undefined>;
+  onDelete: () => string | undefined | Promise<string | undefined>;
 }) {
   const [draft, setDraft] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
 
-  function submitEdit(event: FormEvent<HTMLFormElement>) {
+  async function submitEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (draft === undefined) return;
-    const result = onEdit(draft);
+    if (draft === undefined || busy) return;
+    setBusy(true);
+    const result = await onEdit(draft);
+    setBusy(false);
     setError(result);
     if (!result) setDraft(undefined);
+  }
+
+  async function confirmDelete() {
+    if (busy) return;
+    setBusy(true);
+    setError(await onDelete());
+    setBusy(false);
   }
 
   return (
@@ -135,12 +147,12 @@ function DiscussionPost({ post, editable, onEdit, onDelete }: {
       {draft !== undefined ? (
         <form className="activity-event-form" onSubmit={submitEdit}>
           <label>Editar publicação
-            <textarea aria-label="Editar publicação" value={draft} rows={2}
+            <textarea aria-label="Editar publicação" value={draft} rows={2} disabled={busy}
               onChange={(input) => { setDraft(input.target.value); setError(undefined); }} autoFocus required />
           </label>
           <div className="activity-actions">
-            <button type="submit" className="button button--primary" disabled={!draft.trim()}>Guardar publicação</button>
-            <button type="button" className="button button--quiet" onClick={() => { setDraft(undefined); setError(undefined); }}>Cancelar</button>
+            <button type="submit" className="button button--primary" disabled={!draft.trim() || busy}>Guardar publicação</button>
+            <button type="button" className="button button--quiet" disabled={busy} onClick={() => { setDraft(undefined); setError(undefined); }}>Cancelar</button>
           </div>
         </form>
       ) : <p className="activity-copy">{post.text}</p>}
@@ -148,8 +160,8 @@ function DiscussionPost({ post, editable, onEdit, onDelete }: {
         <div className="activity-post">
           <p className="activity-copy">Queres apagar esta publicação?</p>
           <div className="activity-actions">
-            <button type="button" className="button activity-danger" onClick={() => setError(onDelete())}>Confirmar eliminação</button>
-            <button type="button" className="button button--quiet" onClick={() => { setConfirming(false); setError(undefined); }}>Cancelar</button>
+            <button type="button" className="button activity-danger" disabled={busy} onClick={() => void confirmDelete()}>Confirmar eliminação</button>
+            <button type="button" className="button button--quiet" disabled={busy} onClick={() => { setConfirming(false); setError(undefined); }}>Cancelar</button>
           </div>
         </div>
       ) : (
@@ -163,16 +175,34 @@ function DiscussionPost({ post, editable, onEdit, onDelete }: {
   );
 }
 
-function EventDiscussion({ group, actor, onUpdate, event, expanded }: GroupFeatureProps & { event: GroupEvent; expanded: boolean }) {
-  const posts = getEventPosts(group, event.id);
+function SharedSocialStatus({ social }: { social: NonNullable<SharedSocialActions> }) {
+  if (social.error) return <div className="activity-actions"><p className="activity-error" role="alert">{social.error}</p>
+    <button className="button button--quiet" type="button" onClick={() => void social.refresh()}>Tentar novamente</button></div>;
+  if (!social.data) return <p className="activity-copy" role="status">A carregar publicações…</p>;
+  return null;
+}
+
+function EventDiscussion({ group, actor, onUpdate, event, expanded, social }: GroupFeatureProps & {
+  event: GroupEvent; expanded: boolean; social?: SharedSocialActions;
+}) {
+  const localPosts = getEventPosts(group, event.id);
+  const sharedPosts = social?.data?.eventPosts?.[event.id] ?? [];
+  const posts = [...localPosts, ...sharedPosts].sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const postId = useRef<string | undefined>(undefined);
+  const canWrite = !social || !!social.data;
 
-  function submit(eventForm: FormEvent<HTMLFormElement>) {
+  async function submit(eventForm: FormEvent<HTMLFormElement>) {
     eventForm.preventDefault();
-    const result = onUpdate((current) => publishEventPost(current, actor.id, event.id, message), 'Publicação adicionada ao evento.');
+    if (busy || !canWrite) return;
+    setBusy(true);
+    const result = social ? await social.writeEventPost(event.id, postId.current ??= crypto.randomUUID(), 'create', message)
+      : onUpdate((current) => publishEventPost(current, actor.id, event.id, message), 'Publicação adicionada ao evento.');
+    setBusy(false);
     setError(result);
-    if (!result) setMessage('');
+    if (!result) { postId.current = undefined; setMessage(''); }
   }
 
   return (
@@ -184,24 +214,30 @@ function EventDiscussion({ group, actor, onUpdate, event, expanded }: GroupFeatu
         <ChevronDown className="activity-event-disclosure__chevron" size={17} aria-hidden="true" />
       </summary>
       <div className="activity-event-discussion">
+        {social && <SharedSocialStatus social={social} />}
+        {social && localPosts.length > 0 && <p className="activity-copy">As publicações antigas deste navegador continuam disponíveis aqui.</p>}
         {posts.length > 0 ? (
           <ol className="activity-event-discussion__posts" role="list" aria-label="Publicações do evento">
-            {posts.map((post) => (
-              <DiscussionPost key={post.id} post={post} editable={post.authorId === actor.id}
-                onEdit={(text) => onUpdate((current) => editEventPost(current, actor.id, event.id, post.id, text), 'Publicação atualizada.')}
-                onDelete={() => onUpdate((current) => deleteEventPost(current, actor.id, event.id, post.id), 'Publicação apagada.')} />
-            ))}
+            {posts.map((post) => {
+              const isShared = sharedPosts.includes(post);
+              return <DiscussionPost key={post.id} post={post} editable={post.authorId === actor.id}
+                onEdit={(text) => isShared && social ? social.writeEventPost(event.id, post.id, 'edit', text)
+                  : onUpdate((current) => editEventPost(current, actor.id, event.id, post.id, text), 'Publicação atualizada.')}
+                onDelete={() => isShared && social ? social.writeEventPost(event.id, post.id, 'delete')
+                  : onUpdate((current) => deleteEventPost(current, actor.id, event.id, post.id), 'Publicação apagada.')} />;
+            })}
           </ol>
-        ) : <p className="activity-event-disclosure__empty">Ainda não há publicações neste evento.</p>}
-        <form className="activity-event-form" onSubmit={submit}>
+        ) : canWrite && <p className="activity-event-disclosure__empty">Ainda não há publicações neste evento.</p>}
+        {canWrite && <form className="activity-event-form" onSubmit={submit}>
           <label>Escreve uma publicação
-            <textarea value={message} rows={2} onChange={(input) => { setMessage(input.target.value); setError(undefined); }} required />
+            <textarea value={message} rows={2} disabled={busy}
+              onChange={(input) => { postId.current = undefined; setMessage(input.target.value); setError(undefined); }} required />
           </label>
           {error && <p className="activity-error" role="alert">{error}</p>}
           <div className="activity-actions">
-            <button type="submit" className="button button--primary" disabled={!message.trim()}>Publicar</button>
+            <button type="submit" className="button button--primary" disabled={!message.trim() || busy}>Publicar</button>
           </div>
-        </form>
+        </form>}
       </div>
     </details>
   );
@@ -270,7 +306,7 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
 
 type AgendaProps = { eventId?: string; noticeId?: string; client?: AccountClient; sharedCalendar?: HostedCalendarActions };
 
-function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, sharedCalendar }: GroupFeatureProps & AgendaProps) {
+function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, sharedCalendar, social }: GroupFeatureProps & AgendaProps & { social?: SharedSocialActions }) {
   const events = getGroupEventHistory(group);
   const canEdit = canManageGroupOperations(group, actor.id);
   const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
@@ -439,7 +475,8 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, shared
               </div>
               <div className="activity-event__extras">
                 {!event.cancelled && <EventAttendees group={group} event={event} expanded={eventId !== undefined} />}
-                <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded={eventId !== undefined} />
+                <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded={eventId !== undefined}
+                  social={sharedIds.has(event.id) ? social : undefined} />
                 {client && eventId && sharedIds.has(event.id) && <AgendaPollsPanel client={client} groupId={group.id} event={event}
                   noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
               </div>
@@ -451,21 +488,28 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, shared
   );
 }
 
-function GossipPanel({ group, actor, onUpdate }: GroupFeatureProps) {
+function GossipPanel({ group, actor, onUpdate, social }: GroupFeatureProps & { social?: SharedSocialActions }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [today, setToday] = useState(getLisbonDate);
-  const usedQuota = hasGossiped(group, actor.id, today);
-  const posts = getModerationPosts(group).filter((post) => !post.hidden);
+  const [busy, setBusy] = useState(false);
+  const usedQuota = social ? social.data?.hasGossiped : hasGossiped(group, actor.id, today);
+  const localPosts = getModerationPosts(group).filter((post) => !post.hidden);
+  const posts = [...(social?.data?.gossip ?? []), ...localPosts].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  const canWrite = !social || !!social.data;
 
   useEffect(() => {
     const timer = window.setInterval(() => setToday(getLisbonDate()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  function submitGossip(event: FormEvent<HTMLFormElement>) {
+  async function submitGossip(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = onUpdate((current) => publishGossip(current, actor.id, message), 'Gossip publicado.');
+    if (busy || !canWrite || usedQuota) return;
+    setBusy(true);
+    const result = social ? await social.publishGossip(message)
+      : onUpdate((current) => publishGossip(current, actor.id, message), 'Gossip publicado.');
+    setBusy(false);
     setError(result ?? '');
     if (!result) { setMessage(''); setToday(getLisbonDate()); }
   }
@@ -479,15 +523,17 @@ function GossipPanel({ group, actor, onUpdate }: GroupFeatureProps) {
         </div>
       </header>
 
-      {usedQuota ? <p className="activity-card activity-empty">Já publicaste hoje. Podes voltar a publicar amanhã.</p> : (
+      {social && <SharedSocialStatus social={social} />}
+      {canWrite && (usedQuota ? <p className="activity-card activity-empty">Já publicaste hoje. Podes voltar a publicar amanhã.</p> : (
         <form className="activity-card activity-event-form" onSubmit={submitGossip}>
-          <label>O que queres contar?<textarea value={message} maxLength={500} rows={3} onChange={(event) => setMessage(event.target.value)} required /></label>
-          <div className="activity-actions"><button type="submit" className="button button--primary">Publicar anonimamente</button></div>
+          <label>O que queres contar?<textarea value={message} maxLength={500} rows={3} disabled={busy} onChange={(event) => setMessage(event.target.value)} required /></label>
+          <div className="activity-actions"><button type="submit" className="button button--primary" disabled={busy}>Publicar anonimamente</button></div>
         </form>
-      )}
+      ))}
 
       {error && <p className="activity-error" role="alert">{error}</p>}
-      {posts.length === 0 ? <p className="activity-card activity-empty">Ainda não há gossip neste grupo.</p> : (
+      {social && localPosts.length > 0 && <p className="activity-copy">Os gossips antigos deste navegador continuam disponíveis aqui.</p>}
+      {posts.length === 0 ? canWrite && <p className="activity-card activity-empty">Ainda não há gossip neste grupo.</p> : (
         <ul className="activity-list" aria-label="Publicações anónimas">
           {posts.map((post) => (
             <li className="activity-card activity-post" key={post.id}>
@@ -502,9 +548,12 @@ function GossipPanel({ group, actor, onUpdate }: GroupFeatureProps) {
 }
 
 export function GroupActivityPanel({ section, ...props }: GroupFeatureProps & AgendaProps & { section: 'agenda' | 'gossip' }) {
-  if (!isGroupMember(props.group, props.actor.id)) return null;
+  const member = isGroupMember(props.group, props.actor.id);
+  const social = useSharedSocial(member ? props.client : undefined, props.group.id, section);
+  if (!member) return null;
   const profileKey = `${props.group.id}:${props.actor.id}`;
-  return section === 'agenda' ? <AgendaPanel key={`${profileKey}:${props.eventId ?? ''}`} {...props} /> : <GossipPanel key={profileKey} {...props} />;
+  return section === 'agenda' ? <AgendaPanel key={`${profileKey}:${props.eventId ?? ''}`} {...props} social={social} />
+    : <GossipPanel key={profileKey} {...props} social={social} />;
 }
 
 const notificationLabels: Record<GroupNotification['kind'], string> = {

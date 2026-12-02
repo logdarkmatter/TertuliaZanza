@@ -1,0 +1,4 @@
+project_id = "tertulia-zanza"
+
+[functions.send-event-reminders]
+verify_jwt = false
