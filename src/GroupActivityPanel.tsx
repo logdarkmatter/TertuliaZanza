@@ -662,11 +662,15 @@ function ProfileNotifications({ groups, actor, client }: { groups: Group[]; acto
                   onClick={() => {
                     markRead([notification.id]);
                     if (menu.current) menu.current.open = false;
-                    if (notification.href === window.location.hash && notification.kind.startsWith('admission-')) {
+                    if (notification.href === window.location.hash) {
+                      const prefix = notification.kind.startsWith('admission-') ? 'admission-'
+                        : notification.kind === 'decree' || notification.kind === 'proposal' ? 'official-content-' : undefined;
+                      if (!prefix) return;
                       const id = new URLSearchParams(notification.href.split('?')[1]).get('notice');
-                      const target = document.getElementById(`admission-${id}`);
-                      const details = target?.closest('details');
-                      if (details) details.open = true;
+                      const target = document.getElementById(`${prefix}${id}`);
+                      for (let details = target?.closest('details'); details; details = details.parentElement?.closest('details')) {
+                        details.open = true;
+                      }
                       target?.focus({ preventScroll: true });
                       target?.scrollIntoView({ block: 'nearest' });
                     }

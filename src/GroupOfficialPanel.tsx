@@ -4,6 +4,7 @@ import { Megaphone, Plus } from 'lucide-react';
 import { canManageGroup, canManageGroupOperations } from './domain';
 import type { GroupFeatureProps } from './domain';
 import { DecreesSection } from './GroupRulesPanel';
+import type { DecreeView } from './GroupRulesPanel';
 import { decideDecree, getOfficialContent, publishCommunication, submitDecree } from './officialContent';
 import type { DecreeSubmission, OfficialContent, StateCommunication } from './officialContent';
 import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
@@ -78,12 +79,13 @@ function Communications({ canPublish, label, messages, onPublish }: {
   );
 }
 
-export function GroupOfficialPanel({ group, actor, onUpdate, client, section, legacyDecrees, communicationsLabel, noticeId }: GroupFeatureProps & {
+export function GroupOfficialPanel({ group, actor, onUpdate, client, section, legacyDecrees, communicationsLabel, noticeId, decreeView }: GroupFeatureProps & {
   client?: AccountClient;
   section: 'decrees' | 'communications';
   legacyDecrees?: Decree[];
   communicationsLabel: string;
   noticeId?: string;
+  decreeView?: DecreeView;
 }) {
   const [shared, setShared] = useState<OfficialContent>();
   const [loadError, setLoadError] = useState(false);
@@ -119,6 +121,10 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
       window.removeEventListener('focus', onFocus);
     };
   }, [client, refresh]);
+
+  useEffect(() => {
+    if (client && section === 'decrees' && noticeId && !request.current) void refresh();
+  }, [client, section, noticeId, refresh]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>, message: string) {
     setNotice('');
@@ -158,8 +164,7 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
   }
 
   const content = client ? shared : getOfficialContent(group, actor.id);
-  const hasLinkedContent = section === 'communications' ? Boolean(content?.communications.some(({ id }) => id === noticeId))
-    : Boolean(content?.decrees.some(({ id }) => id === noticeId) || content?.proposals.some(({ id }) => id === noticeId));
+  const hasLinkedContent = section === 'communications' && Boolean(content?.communications.some(({ id }) => id === noticeId));
 
   useEffect(() => {
     if (!noticeId || !hasLinkedContent) return;
@@ -183,7 +188,8 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
       {!content && !loadError && <p role="status">A carregar…</p>}
       {notice && <p role="status">{notice}</p>}
       {content && (section === 'decrees'
-        ? <DecreesSection group={group} actor={actor} content={content} legacyDecrees={previous} onSubmit={submit} onDecide={decide} />
+        ? <DecreesSection group={group} actor={actor} content={content} legacyDecrees={previous} onSubmit={submit} onDecide={decide}
+          view={decreeView} noticeId={noticeId} />
         : <Communications canPublish={canManageGroupOperations(group, actor.id)} label={communicationsLabel}
           messages={content.communications} onPublish={publish} />)}
     </div>

@@ -55,6 +55,59 @@
   line-height: 1.6;
 }
 
+.decree-nav__label { display: inline-flex; align-items: center; gap: .3rem; }
+.decree-nav__count {
+  display: inline-grid;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  place-items: center;
+  padding-inline: .2rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: .73rem;
+}
+.decree-card { padding: 0; }
+.decree-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem .85rem;
+  padding: .8rem clamp(.8rem, 3vw, 1.25rem);
+  min-height: 3rem;
+  border-radius: inherit;
+  cursor: pointer;
+  list-style: none;
+}
+.decree-summary::-webkit-details-marker { display: none; }
+.decree-summary:has(> .gv-tag) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.decree-summary:hover { background: var(--hover-bg); }
+.decree-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.decree-summary__label { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.decree-summary__label strong { font-family: var(--display); font-size: 1.05rem; line-height: 1.25; }
+.decree-summary > svg { color: var(--accent); }
+.decree-card[open] > .decree-summary > svg { transform: rotate(180deg); }
+.decree-card__body {
+  display: grid;
+  gap: .8rem;
+  min-width: 0;
+  padding: .85rem clamp(.8rem, 3vw, 1.25rem);
+  border-top: 1px solid var(--line);
+}
+.decree-card__body > .rules-version__text { margin-top: 0; }
+.decree-card__body h4 { margin: 0; overflow-wrap: anywhere; }
+.decree-card__versions { width: min(100%, 20rem); }
+.decree-card__links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.decree-card__links:empty { display: none; }
+.decree-card__links .button, .decree-card__decision .button { min-height: 2.75rem; }
+
+@media (max-width: 540px) {
+  .decree-summary:has(> .gv-tag) { grid-template-columns: minmax(0, 1fr) auto; }
+  .decree-summary .gv-tag { grid-row: 2; justify-self: start; }
+  .decree-summary > svg { grid-area: 1 / 2; }
+  .decree-card__decision { flex-direction: column; }
+}
+
 .rules-rich-text { display: grid; gap: .65rem; min-width: 0; overflow-wrap: anywhere; }
 .rules-rich-text > * { margin: 0; }
 .rules-rich-text p, .rules-rich-text li { white-space: pre-wrap; }
@@ -161,4 +214,5 @@
 }
 
 .rules-creation .rules-text-editor textarea[aria-invalid='true'] { border-color: var(--danger); }
+.rules-card.decree-editor :is(input, textarea)[aria-invalid='true'] { border-color: var(--danger); }
 :root[data-theme='dark'] .rules-editor__error { color: var(--danger); }
