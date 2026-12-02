@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Bell, CalendarDays, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, UsersRound } from 'lucide-react';
 import { FieldError, FieldLabel } from './AccountFields';
+import { AgendaPollsPanel } from './AgendaPollsPanel';
 import {
   cancelEvent, deleteEventPost, editEventPost, getEventAgendaPeriod, getEventAttendees, getEventInputErrors, getEventPosts, getEventResponseCounts,
   getGroupEventHistory, getGroupEventHref, getLisbonDate,
@@ -267,7 +268,9 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
   );
 }
 
-function AgendaPanel({ group, actor, onUpdate, eventId, sharedCalendar }: GroupFeatureProps & { eventId?: string; sharedCalendar?: HostedCalendarActions }) {
+type AgendaProps = { eventId?: string; noticeId?: string; client?: AccountClient; sharedCalendar?: HostedCalendarActions };
+
+function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, sharedCalendar }: GroupFeatureProps & AgendaProps) {
   const events = getGroupEventHistory(group);
   const canEdit = canManageGroupOperations(group, actor.id);
   const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
@@ -355,6 +358,8 @@ function AgendaPanel({ group, actor, onUpdate, eventId, sharedCalendar }: GroupF
         )}
       </header>
 
+      {client && eventId === undefined && <AgendaPollsPanel client={client} groupId={group.id} noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
+
       {eventId === undefined && (
         <div className="activity-actions activity-agenda-period" role="group" aria-label="Filtrar eventos">
           <button className={`button ${period === 'upcoming' ? 'button--primary' : 'button--quiet'}`} type="button"
@@ -435,6 +440,8 @@ function AgendaPanel({ group, actor, onUpdate, eventId, sharedCalendar }: GroupF
               <div className="activity-event__extras">
                 {!event.cancelled && <EventAttendees group={group} event={event} expanded={eventId !== undefined} />}
                 <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded={eventId !== undefined} />
+                {client && eventId && sharedIds.has(event.id) && <AgendaPollsPanel client={client} groupId={group.id} event={event}
+                  noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
               </div>
             </li>
           ))}
@@ -494,10 +501,10 @@ function GossipPanel({ group, actor, onUpdate }: GroupFeatureProps) {
   );
 }
 
-export function GroupActivityPanel({ section, eventId, sharedCalendar, ...props }: GroupFeatureProps & { section: 'agenda' | 'gossip'; eventId?: string; sharedCalendar?: HostedCalendarActions }) {
+export function GroupActivityPanel({ section, ...props }: GroupFeatureProps & AgendaProps & { section: 'agenda' | 'gossip' }) {
   if (!isGroupMember(props.group, props.actor.id)) return null;
   const profileKey = `${props.group.id}:${props.actor.id}`;
-  return section === 'agenda' ? <AgendaPanel key={`${profileKey}:${eventId ?? ''}`} {...props} eventId={eventId} sharedCalendar={sharedCalendar} /> : <GossipPanel key={profileKey} {...props} />;
+  return section === 'agenda' ? <AgendaPanel key={`${profileKey}:${props.eventId ?? ''}`} {...props} /> : <GossipPanel key={profileKey} {...props} />;
 }
 
 const notificationLabels: Record<GroupNotification['kind'], string> = {

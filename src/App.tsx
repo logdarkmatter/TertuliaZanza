@@ -115,7 +115,7 @@ function readRoute(): Route {
     const section = eventId ? 'agenda'
       : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
       : area === 'executive/council' ? 'executive-council' : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    const noticeId = ['overview', 'admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions', 'elections', 'executive-council'].includes(section)
+    const noticeId = ['overview', 'agenda', 'admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions', 'elections', 'executive-council'].includes(section)
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
@@ -131,8 +131,7 @@ function groupLink(group: Pick<Group, 'id'>, section: GroupSection = 'overview')
 function destinationAfterAccess(route: Route): string | undefined {
   if (route.page === 'login' || route.page === 'register') return route.next;
   if (route.page === 'group') {
-    if (route.eventId) return getGroupEventHref(route.id, route.eventId);
-    const link = groupLink(route, route.section);
+    const link = route.eventId ? getGroupEventHref(route.id, route.eventId) : groupLink(route, route.section);
     return route.noticeId ? `${link}?${new URLSearchParams({ notice: route.noticeId })}` : link;
   }
   if (route.page === 'join') return `#/join?${new URLSearchParams({ code: route.code })}`;
@@ -464,7 +463,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
         councilHref={groupLink(props.group, 'executive-council')} motionsHref={groupLink(props.group, 'motions')}
         onRefreshGroup={refreshGroups} noticeId={noticeId} />;
     case 'agenda':
-      return <GroupActivityPanel {...props} section={section} eventId={eventId} sharedCalendar={sharedCalendar} />;
+      return <GroupActivityPanel {...props} section={section} eventId={eventId} noticeId={noticeId} client={client} sharedCalendar={sharedCalendar} />;
     case 'gossip':
       return <>{localNotice}<GroupActivityPanel {...props} section={section} eventId={eventId} /></>;
     default:
