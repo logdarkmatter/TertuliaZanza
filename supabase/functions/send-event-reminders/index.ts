@@ -15,6 +15,27 @@ const dateFormat = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Lisbon',
 });
 
+const smtpErrorCodes = new Set([
+  'EAUTH', 'ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'ETLS', 'EDNS', 'EPROTOCOL',
+  'ECONNREFUSED', 'ECONNRESET', 'ENETUNREACH', 'EHOSTUNREACH', 'ENOTFOUND', 'EAI_AGAIN',
+  'ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+]);
+const smtpTimeoutTypes = new Set(['CONNECT_TIMEOUT', 'GREETING_TIMEOUT', 'UPGRADE_TIMEOUT', 'SOCKET_TIMEOUT']);
+
+function smtpDiagnostic(error: unknown) {
+  const { code, responseCode, timeoutType } = (error && typeof error === 'object' ? error : {}) as {
+    code?: unknown; responseCode?: unknown; timeoutType?: unknown;
+  };
+  // Nodemailer error messages can include SMTP server text and credential-related details.
+  return {
+    smtpReady: false,
+    code: typeof code === 'string' && smtpErrorCodes.has(code) ? code : 'UNKNOWN',
+    responseCode: typeof responseCode === 'number' && Number.isInteger(responseCode) && responseCode >= 400 && responseCode <= 599
+      ? responseCode : undefined,
+    timeoutType: typeof timeoutType === 'string' && smtpTimeoutTypes.has(timeoutType) ? timeoutType : undefined,
+  };
+}
+
 async function authorized(request: Request, secret: string): Promise<boolean> {
   const header = request.headers.get('x-reminder-secret');
   if (!header || header.length !== secret.length) return false;
@@ -33,8 +54,8 @@ Deno.serve(async (request) => {
 
   const projectUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const sender = Deno.env.get('EVENT_SMTP_USER');
-  const password = Deno.env.get('EVENT_SMTP_PASSWORD');
+  const sender = Deno.env.get('EVENT_SMTP_USER')?.trim();
+  const password = Deno.env.get('EVENT_SMTP_PASSWORD')?.replace(/\s/g, '');
   const appUrl = Deno.env.get('EVENT_APP_URL');
   if (!projectUrl || !serviceKey || !sender || !password || !appUrl) {
     return Response.json({ error: 'Reminder configuration is incomplete.' }, { status: 503 });
@@ -55,8 +76,10 @@ Deno.serve(async (request) => {
     try {
       await transport.verify();
       return Response.json({ smtpReady: true });
-    } catch {
-      return Response.json({ smtpReady: false }, { status: 502 });
+    } catch (error) {
+      return Response.json(smtpDiagnostic(error), { status: 502 });
+    } finally {
+      transport.close();
     }
   }
 
