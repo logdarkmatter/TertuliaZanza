@@ -125,6 +125,12 @@ export function getGroupEventHref(groupId: string, eventId?: string): string {
   return `#/groups/${encodeURIComponent(groupId)}/agenda${eventId ? `/${encodeURIComponent(eventId)}` : ''}`;
 }
 
+export function getGroupAgendaPollsHref(groupId: string, noticeId?: string): string {
+  const query = new URLSearchParams({ view: 'polls' });
+  if (noticeId) query.set('notice', noticeId);
+  return `${getGroupEventHref(groupId)}?${query}`;
+}
+
 export function getEventAgendaPeriod(event: GroupEvent, today = getLisbonDate()): 'upcoming' | 'past' {
   return event.cancelled || event.date < today ? 'past' : 'upcoming';
 }

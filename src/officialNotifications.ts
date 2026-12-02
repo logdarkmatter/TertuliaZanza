@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getGroupEventHref } from './activity';
+import { getGroupAgendaPollsHref, getGroupEventHref } from './activity';
 import { canManageGroup, isGroupMember } from './domain';
 import type { Group } from './domain';
 import type { AccountClient } from './supabase';
@@ -65,12 +65,14 @@ export function getOfficialNotificationLink(notice: OfficialNotification) {
   const { label, section } = destinations[notice.kind];
   const path = section === 'agenda' ? getGroupEventHref(notice.groupId, notice.eventId)
     : `#/groups/${notice.groupId}${section === 'overview' ? '' : `/${section}`}`;
+  const noticeId = notice.targetId ?? notice.contentId;
   return {
     ...notice,
     id: `official:${notice.kind}:${notice.groupId}:${notice.contentId}`,
     label: notice.needsAdmissionVote && (notice.kind === 'admission-president' || notice.kind === 'admission-king')
       ? 'Pedido de entrada aguarda o teu voto ou decisão' : label,
-    href: `${path}?${new URLSearchParams({ notice: notice.targetId ?? notice.contentId })}`,
+    href: section === 'agenda' && !notice.eventId ? getGroupAgendaPollsHref(notice.groupId, noticeId)
+      : `${path}?${new URLSearchParams({ notice: noticeId })}`,
   };
 }
 

@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Bell, CalendarDays, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, UsersRound, Vote } from 'lucide-react';
 import { FieldError, FieldLabel } from './AccountFields';
 import { AgendaPollsPanel } from './AgendaPollsPanel';
 import {
   cancelEvent, deleteEventPost, editEventPost, getEventAgendaPeriod, getEventAttendees, getEventInputErrors, getEventPosts, getEventResponseCounts,
-  getGroupEventHistory, getGroupEventHref, getLisbonDate,
+  getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate,
   getModerationPosts, getNotifications, hasGossiped, publishEventPost, publishGossip, respondToEvent, saveEvent,
 } from './activity';
 import type { EventPost, EventResponse, GroupEvent, GroupNotification } from './activity';
@@ -50,6 +50,36 @@ const responseOptions = [
   { value: 'no', label: 'Não' },
   { value: 'maybe', label: 'Talvez' },
 ] as const;
+
+function EventMetadata({ event }: { event: GroupEvent }) {
+  if (!event.time && !event.location) return null;
+  return <div className="activity-event__meta">
+    {event.time && <span><Clock size={15} aria-hidden="true" /> <time dateTime={`${event.date}T${event.time}`}>{event.time}</time></span>}
+    {event.location && <span><MapPin size={15} aria-hidden="true" /> {event.location}</span>}
+  </div>;
+}
+
+function EventListItem({ groupId, event, actorId, upcoming }: {
+  groupId: string; event: GroupEvent; actorId: string; upcoming: boolean;
+}) {
+  const response = responseOptions.find(({ value }) => value === event.responses?.[actorId]);
+  return <li className="activity-card activity-event activity-event--summary">
+    <EventDate date={event.date} />
+    <div className="activity-event__content">
+      <div className="activity-event__title">
+        <h3>{event.title}</h3>
+        {event.cancelled && <span className="activity-event__status">Cancelado</span>}
+      </div>
+      <EventMetadata event={event} />
+      {!event.cancelled && (response || upcoming) && <p className="activity-event__response" data-response={response?.value}>
+        {response ? <>A tua resposta <strong>{response.label}</strong></> : 'Por responder'}
+      </p>}
+    </div>
+    <a className="activity-event__open" href={getGroupEventHref(groupId, event.id)} aria-label={`Ver evento ${event.title}`}>
+      Ver evento <ArrowRight size={16} aria-hidden="true" />
+    </a>
+  </li>;
+}
 
 function EventAttendance({ group, actorId, event, onRespond, pending, shared }: {
   group: Group;
@@ -243,7 +273,7 @@ function EventDiscussion({ group, actor, onUpdate, event, expanded, social }: Gr
   );
 }
 
-function EventShare({ href, focused }: { href: string; focused: boolean }) {
+function EventShare({ href }: { href: string }) {
   const [copyState, setCopyState] = useState<'copied' | 'manual'>();
   const url = getShareUrl(href);
 
@@ -259,7 +289,6 @@ function EventShare({ href, focused }: { href: string; focused: boolean }) {
   return (
     <div className="activity-event-share">
       <div className="activity-actions">
-        {!focused && <a className="button button--quiet" href={href}>Ver evento</a>}
         <button type="button" className="button button--quiet" onClick={copy}>
           <Link size={16} aria-hidden="true" /> Copiar link
         </button>
@@ -274,7 +303,7 @@ function EventShare({ href, focused }: { href: string; focused: boolean }) {
   );
 }
 
-function EventEditorField({ label, value, onChange, onBlur, error, required, disabled, type = 'text', maxLength, rows }: {
+function EventEditorField({ label, value, onChange, onBlur, error, required, disabled, autoFocus, type = 'text', maxLength, rows }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -282,6 +311,7 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
   error?: string;
   required?: boolean;
   disabled?: boolean;
+  autoFocus?: boolean;
   type?: 'text' | 'date' | 'time';
   maxLength?: number;
   rows?: number;
@@ -289,7 +319,7 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
   const fieldId = useId();
   const errorId = `${fieldId}-error`;
   const control = {
-    id: fieldId, value, required, disabled, maxLength, onBlur,
+    id: fieldId, value, required, disabled, autoFocus, maxLength, onBlur,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? errorId : undefined,
   };
@@ -304,9 +334,9 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
   );
 }
 
-type AgendaProps = { eventId?: string; noticeId?: string; client?: AccountClient; sharedCalendar?: HostedCalendarActions };
+type AgendaProps = { eventId?: string; noticeId?: string; agendaView?: 'polls'; client?: AccountClient; sharedCalendar?: HostedCalendarActions };
 
-function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, sharedCalendar, social }: GroupFeatureProps & AgendaProps & { social?: SharedSocialActions }) {
+function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, client, sharedCalendar, social }: GroupFeatureProps & AgendaProps & { social?: SharedSocialActions }) {
   const events = getGroupEventHistory(group);
   const canEdit = canManageGroupOperations(group, actor.id);
   const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
@@ -317,8 +347,11 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, shared
   const sharedIds = new Set(group.sharedCalendar?.events?.map(({ id }) => id));
   const validation = useFormValidation(editor ? getEventInputErrors(editor.draft) : {});
   const today = getLisbonDate();
-  const visibleEvents = events.filter((event) => eventId === undefined ? getEventAgendaPeriod(event, today) === period : event.id === eventId);
-  if (eventId === undefined && period === 'past') visibleEvents.reverse();
+  const eventDetail = eventId !== undefined;
+  const showPolls = !eventDetail && agendaView === 'polls' && !!client;
+  const calendarLoading = Boolean(sharedCalendar && !group.sharedCalendar && !sharedCalendar.unavailable);
+  const visibleEvents = events.filter((event) => eventDetail ? event.id === eventId : getEventAgendaPeriod(event, today) === period);
+  if (!eventDetail && period === 'past') visibleEvents.reverse();
 
   function startEditing(event?: GroupEvent) {
     validation.reset();
@@ -376,114 +409,114 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, client, shared
   }
 
   return (
-    <section className="activity-panel" aria-labelledby="activity-agenda-heading">
-      <header className="activity-heading">
+    <section className="activity-panel" aria-labelledby={eventDetail ? undefined : 'activity-agenda-heading'} aria-label={eventDetail ? 'Evento' : undefined}>
+      {eventDetail ? <a className="activity-agenda-back" href={getGroupEventHref(group.id)}>
+        <ArrowLeft size={17} aria-hidden="true" /> Voltar aos eventos
+      </a> : <header className="activity-heading">
         <div className="activity-heading__title">
           <span className="activity-heading__icon"><CalendarDays size={20} aria-hidden="true" /></span>
-          <div>
-            <h2 id="activity-agenda-heading">{eventId === undefined ? 'Agenda do grupo' : 'Evento'}</h2>
-            {eventId === undefined && <p>Encontros e planos partilhados com os membros.</p>}
-          </div>
+          <h2 id="activity-agenda-heading">Agenda do grupo</h2>
         </div>
-        {eventId !== undefined ? (
-          <a className="button button--quiet" href={getGroupEventHref(group.id)}>Voltar à agenda do grupo</a>
-        ) : canEdit && !editor && (
-          <button type="button" className="button button--primary" disabled={pending || sharedCalendar?.unavailable} onClick={() => startEditing()}>
-            <Plus size={17} aria-hidden="true" /> Criar evento
-          </button>
+      </header>}
+      {!eventDetail && client && <nav className="activity-agenda-nav" aria-label="Secções da agenda">
+        <a href={getGroupEventHref(group.id)} aria-current={!showPolls ? 'page' : undefined}><CalendarDays size={17} aria-hidden="true" /> Eventos</a>
+        <a href={getGroupAgendaPollsHref(group.id)} aria-current={showPolls ? 'page' : undefined}><Vote size={17} aria-hidden="true" /> Votações</a>
+      </nav>}
+
+      {showPolls ? <AgendaPollsPanel client={client} groupId={group.id} noticeId={noticeId} events={group.sharedCalendar?.events ?? []} /> : <>
+        {!eventDetail && (
+          <div className="activity-agenda-toolbar">
+            <div className="activity-actions activity-agenda-period" role="group" aria-label="Filtrar eventos">
+              <button className={`button ${period === 'upcoming' ? 'button--soft' : 'button--quiet'}`} type="button"
+                aria-pressed={period === 'upcoming'} onClick={() => setPeriod('upcoming')}>Próximos</button>
+              <button className={`button ${period === 'past' ? 'button--soft' : 'button--quiet'}`} type="button"
+                aria-pressed={period === 'past'} onClick={() => setPeriod('past')}>Passados</button>
+            </div>
+            {canEdit && !editor && <button type="button" className="button button--primary"
+              disabled={pending || sharedCalendar?.unavailable} onClick={() => startEditing()}>
+              <Plus size={17} aria-hidden="true" /> Criar evento
+            </button>}
+          </div>
         )}
-      </header>
 
-      {client && eventId === undefined && <AgendaPollsPanel client={client} groupId={group.id} noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
+        {canEdit && editor && (
+          <form className="activity-card activity-event-form" ref={validation.formRef} onSubmit={submitEvent} noValidate>
+            <h3>{editor.creating ? 'Novo evento' : 'Editar evento'}</h3>
+            <EventEditorField label="Título do evento" {...validation.field('title')} value={editor.draft.title} disabled={pending}
+              maxLength={100} onChange={(value) => changeField('title', value)} required autoFocus />
+            <div className="activity-event-form__columns">
+              <EventEditorField label="Data" type="date" {...validation.field('date')} value={editor.draft.date} disabled={pending}
+                onChange={(value) => changeField('date', value)} required />
+              <EventEditorField label="Hora" type="time" {...validation.field('time')} value={editor.draft.time} disabled={pending}
+                onChange={(value) => changeField('time', value)} />
+            </div>
+            {sharedCalendar && (editor.creating || sharedIds.has(editor.id)) && !editor.draft.time &&
+              <p className="activity-copy">Sem hora indicada, o lembrete usa as 09:00 em Lisboa como início do evento.</p>}
+            <EventEditorField label="Local" {...validation.field('location')} value={editor.draft.location} disabled={pending}
+              maxLength={120} onChange={(value) => changeField('location', value)} />
+            <EventEditorField label="Descrição do evento" {...validation.field('description')} value={editor.draft.description} disabled={pending}
+              maxLength={500} rows={3} onChange={(value) => changeField('description', value)} />
+            <div className="activity-actions">
+              <button type="submit" className="button button--primary" disabled={pending}>{editor.creating ? 'Publicar evento' : 'Guardar alterações'}</button>
+              <button type="button" className="button button--quiet" disabled={pending} onClick={() => { setEditor(undefined); setError(''); }}>Fechar</button>
+            </div>
+          </form>
+        )}
 
-      {eventId === undefined && (
-        <div className="activity-actions activity-agenda-period" role="group" aria-label="Filtrar eventos">
-          <button className={`button ${period === 'upcoming' ? 'button--primary' : 'button--quiet'}`} type="button"
-            aria-pressed={period === 'upcoming'} onClick={() => setPeriod('upcoming')}>Próximos</button>
-          <button className={`button ${period === 'past' ? 'button--primary' : 'button--quiet'}`} type="button"
-            aria-pressed={period === 'past'} onClick={() => setPeriod('past')}>Passados</button>
-        </div>
-      )}
-
-      {canEdit && editor && (
-        <form className="activity-card activity-event-form" ref={validation.formRef} onSubmit={submitEvent} noValidate>
-          <h3>{editor.creating ? 'Novo evento' : 'Editar evento'}</h3>
-          <EventEditorField label="Título do evento" {...validation.field('title')} value={editor.draft.title} disabled={pending}
-            maxLength={100} onChange={(value) => changeField('title', value)} required />
-          <div className="activity-event-form__columns">
-            <EventEditorField label="Data" type="date" {...validation.field('date')} value={editor.draft.date} disabled={pending}
-              onChange={(value) => changeField('date', value)} required />
-            <EventEditorField label="Hora" type="time" {...validation.field('time')} value={editor.draft.time} disabled={pending}
-              onChange={(value) => changeField('time', value)} />
-          </div>
-          {sharedCalendar && (editor.creating || sharedIds.has(editor.id)) && !editor.draft.time &&
-            <p className="activity-copy">Sem hora indicada, o lembrete usa as 09:00 em Lisboa como início do evento.</p>}
-          <EventEditorField label="Local" {...validation.field('location')} value={editor.draft.location} disabled={pending}
-            maxLength={120} onChange={(value) => changeField('location', value)} />
-          <EventEditorField label="Descrição do evento" {...validation.field('description')} value={editor.draft.description} disabled={pending}
-            maxLength={500} rows={3} onChange={(value) => changeField('description', value)} />
-          <div className="activity-actions">
-            <button type="submit" className="button button--primary" disabled={pending}>{editor.creating ? 'Publicar evento' : 'Guardar alterações'}</button>
-            <button type="button" className="button button--quiet" disabled={pending} onClick={() => { setEditor(undefined); setError(''); }}>Fechar</button>
-          </div>
-        </form>
-      )}
-
-      {error && <p className="activity-error" role="alert">{error}</p>}
-      {sharedCalendar?.unavailable && <p className="activity-error" role="alert">Não foi possível carregar a agenda partilhada.</p>}
-      {visibleEvents.length === 0 && !editor && (
-        <p className="activity-card activity-empty">
-          {eventId !== undefined ? 'Este evento já não está disponível.'
-            : period === 'upcoming' ? 'Ainda não há próximos eventos neste grupo.' : 'Ainda não há eventos passados ou cancelados neste grupo.'}
-        </p>
-      )}
-      {visibleEvents.length > 0 && (
-        <ul className="activity-list">
-          {visibleEvents.map((event) => (
-            <li className="activity-card activity-event" key={event.id}>
-              <EventDate date={event.date} />
-              <div className="activity-event__content">
-                <div className="activity-event__title">
-                  <h3>{event.title}</h3>
-                  {event.cancelled && <span className="activity-event__status">Cancelado</span>}
-                </div>
-                {(event.time || event.location) && (
-                  <div className="activity-event__meta">
-                    {event.time && <span><Clock size={15} aria-hidden="true" /> <time dateTime={`${event.date}T${event.time}`}>{event.time}</time></span>}
-                    {event.location && <span><MapPin size={15} aria-hidden="true" /> {event.location}</span>}
+        {error && <p className="activity-error" role="alert">{error}</p>}
+        {sharedCalendar?.unavailable && <p className="activity-error" role="alert">Não foi possível carregar a agenda partilhada.</p>}
+        {visibleEvents.length === 0 && !editor && !sharedCalendar?.unavailable && (
+          <p className="activity-card activity-empty" role={calendarLoading ? 'status' : undefined}>
+            {calendarLoading ? 'A carregar eventos…' : eventDetail ? 'Este evento já não está disponível.'
+              : period === 'upcoming' ? 'Ainda não há próximos eventos neste grupo.' : 'Ainda não há eventos passados ou cancelados neste grupo.'}
+          </p>
+        )}
+        {visibleEvents.length > 0 && (
+          <ul className="activity-list">
+            {visibleEvents.map((event) => !eventDetail ? <EventListItem key={event.id} groupId={group.id}
+              event={event} actorId={actor.id} upcoming={period === 'upcoming'} /> : (
+              <li className="activity-card activity-event activity-event--detail" key={event.id}>
+                <EventDate date={event.date} />
+                <div className="activity-event__content">
+                  <div className="activity-event__title">
+                    <h2>{event.title}</h2>
+                    {event.cancelled && <span className="activity-event__status">Cancelado</span>}
                   </div>
-                )}
-                {event.description && <p className="activity-copy">{event.description}</p>}
-                {!event.cancelled && <EventAttendance group={group} actorId={actor.id} event={event}
-                  shared={sharedIds.has(event.id)} pending={pending} onRespond={(response) => saveResponse(event.id, response)} />}
-                <div className="activity-event__controls">
-                  <EventShare href={getGroupEventHref(group.id, event.id)} focused={eventId !== undefined} />
-                  {canEdit && !event.cancelled && (
-                    confirmId === event.id ? (
-                      <div className="activity-actions">
-                        <button type="button" className="button activity-danger" disabled={pending} onClick={() => void confirmCancellation(event.id)}>Confirmar cancelamento</button>
-                        <button type="button" className="button button--quiet" disabled={pending} onClick={() => setConfirmId(undefined)}>Voltar</button>
-                      </div>
-                    ) : (
-                      <div className="activity-actions">
-                        <button type="button" className="button button--quiet" disabled={pending} aria-label={`Editar evento ${event.title}`} onClick={() => startEditing(event)}>Editar</button>
-                        <button type="button" className="button button--quiet" disabled={pending} aria-label={`Cancelar evento ${event.title}`} onClick={() => { setConfirmId(event.id); setEditor(undefined); setError(''); }}>Cancelar evento</button>
-                      </div>
-                    )
-                  )}
+                  <EventMetadata event={event} />
                 </div>
-              </div>
-              <div className="activity-event__extras">
-                {!event.cancelled && <EventAttendees group={group} event={event} expanded={eventId !== undefined} />}
-                <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded={eventId !== undefined}
-                  social={sharedIds.has(event.id) ? social : undefined} />
-                {client && eventId && sharedIds.has(event.id) && <AgendaPollsPanel client={client} groupId={group.id} event={event}
-                  noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+                <div className="activity-event__body">
+                  {event.description && <p className="activity-copy">{event.description}</p>}
+                  {!event.cancelled && <EventAttendance group={group} actorId={actor.id} event={event}
+                    shared={sharedIds.has(event.id)} pending={pending} onRespond={(response) => saveResponse(event.id, response)} />}
+                  <div className="activity-event__controls">
+                    <EventShare href={getGroupEventHref(group.id, event.id)} />
+                    {canEdit && !event.cancelled && (
+                      confirmId === event.id ? (
+                        <div className="activity-actions">
+                          <button type="button" className="button activity-danger" disabled={pending} onClick={() => void confirmCancellation(event.id)}>Confirmar cancelamento</button>
+                          <button type="button" className="button button--quiet" disabled={pending} onClick={() => setConfirmId(undefined)}>Voltar</button>
+                        </div>
+                      ) : (
+                        <div className="activity-actions">
+                          <button type="button" className="button button--quiet" disabled={pending} aria-label={`Editar evento ${event.title}`} onClick={() => startEditing(event)}>Editar</button>
+                          <button type="button" className="button button--quiet" disabled={pending} aria-label={`Cancelar evento ${event.title}`} onClick={() => { setConfirmId(event.id); setEditor(undefined); setError(''); }}>Cancelar evento</button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+                <div className="activity-event__extras">
+                  {!event.cancelled && <EventAttendees group={group} event={event} expanded />}
+                  {client && sharedIds.has(event.id) && <AgendaPollsPanel client={client} groupId={group.id} event={event}
+                    noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
+                  <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded
+                    social={sharedIds.has(event.id) ? social : undefined} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>}
     </section>
   );
 }
@@ -549,7 +582,7 @@ function GossipPanel({ group, actor, onUpdate, social }: GroupFeatureProps & { s
 
 export function GroupActivityPanel({ section, ...props }: GroupFeatureProps & AgendaProps & { section: 'agenda' | 'gossip' }) {
   const member = isGroupMember(props.group, props.actor.id);
-  const social = useSharedSocial(member ? props.client : undefined, props.group.id, section);
+  const social = useSharedSocial(member && (section === 'gossip' || props.eventId) ? props.client : undefined, props.group.id, section);
   if (!member) return null;
   const profileKey = `${props.group.id}:${props.actor.id}`;
   return section === 'agenda' ? <AgendaPanel key={`${profileKey}:${props.eventId ?? ''}`} {...props} social={social} />

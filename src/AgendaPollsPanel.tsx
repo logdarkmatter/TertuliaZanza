@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckCircle2, Plus, Vote } from 'lucide-react';
+import { CheckCircle2, ChevronDown, History, Plus, Vote } from 'lucide-react';
 import { FieldError, FieldLabel } from './AccountFields';
 import { getGroupEventHref } from './activity';
 import type { GroupEvent } from './activity';
@@ -32,14 +32,14 @@ function pollError(error: { code?: string; message: string }) {
   return error.code === '22023' || error.code === '42501' ? error.message : saveError;
 }
 
-function PollField({ label, value, onChange, onBlur, error, numeric = false, maxLength }: {
+function PollField({ label, value, onChange, onBlur, error, numeric = false, maxLength, autoFocus }: {
   label: string; value: string; onChange: (value: string) => void; onBlur: () => void;
-  error?: string; numeric?: boolean; maxLength?: number;
+  error?: string; numeric?: boolean; maxLength?: number; autoFocus?: boolean;
 }) {
   const id = useId();
   return <div className="gv-field">
     <FieldLabel htmlFor={id} required>{label}</FieldLabel>
-    <input id={id} value={value} required type={numeric ? 'number' : 'text'} maxLength={maxLength}
+    <input id={id} value={value} required autoFocus={autoFocus} type={numeric ? 'number' : 'text'} maxLength={maxLength}
       min={numeric ? 1 : undefined} max={numeric ? 720 : undefined} aria-invalid={Boolean(error)}
       aria-describedby={error ? `${id}-error` : undefined} onBlur={onBlur} onChange={(event) => onChange(event.target.value)} />
     <FieldError id={`${id}-error`} error={error} />
@@ -92,7 +92,7 @@ function AgendaPollForm({ client, groupId, event, events, onSaved, onCancel }: {
   return <form className="gv-card gv-form" ref={validation.formRef} onSubmit={submit} noValidate>
     <h4>Nova votação</h4>
     <fieldset className="agenda-polls__fields" disabled={busy}>
-      <PollField label="Pergunta" value={question} onChange={setQuestion} maxLength={160} {...validation.field('question')} />
+      <PollField label="Pergunta" value={question} onChange={setQuestion} maxLength={160} autoFocus {...validation.field('question')} />
       {options.map(({ id, label }, index) => <div className="agenda-polls__option" key={id}>
         <PollField label={`Opção ${index + 1}`} value={label} maxLength={120} {...validation.field(id)}
           onChange={(value) => setOptions((previous) => previous.map((entry) => entry.id === id ? { id, label: value } : entry))} />
@@ -179,9 +179,12 @@ export function AgendaPollsPanel({ client, groupId, event, events, noticeId }: {
   const pending = useRef<AbortController | null>(null);
   const headingId = useId();
   const polls = state?.polls.filter((poll) => !event || poll.eventId === event.id) ?? [];
-  const nextDeadline = polls.find((poll) => poll.open)?.closesAt;
+  const openPolls = polls.filter(({ open }) => open);
+  const closedPolls = polls.filter(({ open }) => !open);
+  const nextDeadline = openPolls[0]?.closesAt;
   const focusId = created && created.fromNotice === noticeId ? created.id : noticeId;
   const hasTarget = polls.some(({ id }) => id === focusId);
+  const targetClosed = closedPolls.some(({ id }) => id === focusId);
 
   const refresh = useCallback(async () => {
     pending.current?.abort();
@@ -230,9 +233,11 @@ export function AgendaPollsPanel({ client, groupId, event, events, noticeId }: {
   useEffect(() => {
     if (!hasTarget) return;
     const target = document.getElementById(`agenda-poll-${focusId}`);
+    const history = target?.closest<HTMLDetailsElement>('.agenda-polls__history');
+    if (history) history.open = true;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'nearest' });
-  }, [focusId, hasTarget]);
+  }, [focusId, hasTarget, targetClosed]);
 
   async function vote(pollId: string, option: number) {
     try {
@@ -244,10 +249,16 @@ export function AgendaPollsPanel({ client, groupId, event, events, noticeId }: {
     }
   }
 
-  return <section className="gv-panel agenda-polls" aria-labelledby={headingId}>
+  function renderPoll(poll: AgendaPoll) {
+    const linkedEvent = event ? undefined : events.find(({ id }) => id === poll.eventId);
+    return <AgendaPollCard key={poll.id} poll={poll} onVote={vote}
+      eventLink={linkedEvent ? { href: getGroupEventHref(groupId, linkedEvent.id), title: linkedEvent.title } : undefined} />;
+  }
+
+  return <section className={`gv-panel agenda-polls${event ? ' agenda-polls--event' : ''}`} aria-labelledby={headingId}>
     <header className="activity-heading">
       <div className="agenda-polls__title"><Vote size={19} aria-hidden="true" /> <h3 id={headingId}>{event ? 'Votações do evento' : 'Votações do dia a dia'}</h3></div>
-      {state?.canOpen && !event?.cancelled && !showForm && <button type="button" className="button button--quiet" onClick={() => setShowForm(true)}>
+      {state?.canOpen && !event?.cancelled && !showForm && <button type="button" className={`button ${event ? 'button--quiet' : 'button--primary'}`} onClick={() => setShowForm(true)}>
         <Plus size={16} aria-hidden="true" /> Criar votação
       </button>}
     </header>
@@ -256,11 +267,14 @@ export function AgendaPollsPanel({ client, groupId, event, events, noticeId }: {
       <button type="button" className="button button--quiet" onClick={() => { void refresh(); }}>Tentar novamente</button></div>}
     {showForm && <AgendaPollForm client={client} groupId={groupId} event={event} events={events}
       onCancel={() => setShowForm(false)} onSaved={(id) => { setShowForm(false); setCreated({ id, fromNotice: noticeId }); void refresh(); }} />}
-    {state && polls.length === 0 && !showForm && <p className="gv-muted">Ainda não há votações.</p>}
-    {polls.map((poll) => {
-      const linkedEvent = event ? undefined : events.find(({ id }) => id === poll.eventId);
-      return <AgendaPollCard key={poll.id} poll={poll} onVote={vote}
-        eventLink={linkedEvent ? { href: getGroupEventHref(groupId, linkedEvent.id), title: linkedEvent.title } : undefined} />;
-    })}
+    {state && openPolls.length === 0 && !showForm && <p className="gv-muted">{closedPolls.length ? 'Não há votações em curso.' : 'Ainda não há votações.'}</p>}
+    {openPolls.map(renderPoll)}
+    {closedPolls.length > 0 && <details className="activity-card agenda-polls__history">
+      <summary><History size={17} aria-hidden="true" /> <span>Resultados anteriores</span>
+        <span className="activity-event-disclosure__count">{closedPolls.length}</span>
+        <ChevronDown size={17} className="activity-event-disclosure__chevron" aria-hidden="true" />
+      </summary>
+      <div className="gv-list">{closedPolls.map(renderPoll)}</div>
+    </details>}
   </section>;
 }
