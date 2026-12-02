@@ -5,6 +5,10 @@ import type { AccountClient } from './supabase';
 export type SharedElectionState = Pick<GovernanceState, 'electionProposal' | 'elections'> & {
   executiveRevision: number;
   nextPresidentialElectionYear?: number;
+  presidentialRoster?: boolean;
+  presidentialTermStartedAt?: string;
+  presidentialElectionAt?: string;
+  initialCouncilRequired?: number;
 };
 type ActionResult = string | undefined | Promise<string | undefined>;
 export type ElectionActions = {

@@ -16,6 +16,7 @@ type ExecutivePanelProps = GroupFeatureProps & {
   managementHref: string;
   historyHref: string;
   councilHref: string;
+  motionsHref: string;
   onRefreshGroup?: () => Promise<void>;
   administrator?: boolean;
   onSaveExecutive?: (group: Group, success?: string) => Promise<string | undefined>;
@@ -120,8 +121,8 @@ function managementLabel(group: Group) {
   return group.model === 'presidential' ? 'ministério' : 'lugar de conselheiro';
 }
 
-function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive, onHandover, councilHref, client }: GroupFeatureProps &
-  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive' | 'onHandover' | 'councilHref' | 'client'>) {
+function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive, onHandover, councilHref, motionsHref, client }: GroupFeatureProps &
+  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive' | 'onHandover' | 'councilHref' | 'motionsHref' | 'client'>) {
   const { delegateId, executiveStartedAt } = getGovernanceState(group);
   const canEdit = canEditExecutive(group, actor.id, administrator);
   const isPresidential = group.model === 'presidential';
@@ -199,6 +200,8 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
         </div>
         <Organogram group={group} model={group.model} roles={group.roles} label="Organograma do executivo atual" />
         {delegateId && <p className="tz-executive__delegate">{actingTitle}: <strong>{memberName(group, delegateId)}</strong></p>}
+        {client && isPresidential && leaderId === actor.id &&
+          <div className="tz-executive__actions"><a className="button button--quiet" href={motionsHref}>Moção de confiança</a></div>}
       </section>
 
       {canEdit && group.model !== 'assembly' && (
@@ -376,7 +379,7 @@ function ExecutiveHistory({ group }: { group: Group }) {
   );
 }
 
-export function ExecutivePanel({ section, managementHref, historyHref, councilHref, client, onRefreshGroup, ...props }: ExecutivePanelProps) {
+export function ExecutivePanel({ section, managementHref, historyHref, councilHref, motionsHref, client, onRefreshGroup, ...props }: ExecutivePanelProps) {
   const { group, actor, administrator = isPlatformAdmin(actor.id) } = props;
   const [history, setHistory] = useState<{ startedAt: string; history: ExecutiveSnapshot[] }>();
   const [historyError, setHistoryError] = useState(false);
@@ -416,7 +419,7 @@ export function ExecutivePanel({ section, managementHref, historyHref, councilHr
           ? canSeeCouncil ? <ZanzaCouncilPanel group={group} client={client} onRefreshGroup={onRefreshGroup} /> :
             <p className="tz-executive__muted">O Conselho Zanza está disponível nos grupos presidenciais.</p>
           : <ExecutiveManagement key={`${group.id}:${group.model}:${actor.id}`} {...props} group={currentGroup}
-            client={client} councilHref={councilHref} />}
+            client={client} councilHref={councilHref} motionsHref={motionsHref} />}
     </section>
   );
 }

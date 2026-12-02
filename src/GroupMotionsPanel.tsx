@@ -22,6 +22,7 @@ type Motion = {
   requiredVotes?: number;
   effect?: 'renewed' | 'dismissed-president' | 'dismissed-council';
   nextElectionYear?: number;
+  nextElectionAt?: string;
   isProposer: boolean;
   hasSupported: boolean;
   canVote: boolean;
@@ -34,6 +35,7 @@ export type GroupMotionsState = {
   executiveRevision: number;
   canProposeConfidence: boolean;
   nextElectionYear?: number;
+  nextElectionAt?: string;
   requiredVotes: number;
   motions: Motion[];
 };
@@ -170,7 +172,8 @@ function MotionHistory({ motions, electionsHref, noticeId }: { motions: Motion[]
               Quórum de {motion.requiredVotes} votos.
             </p>}
             {motion.presentCount !== undefined && <p className="gv-muted">Presenças físicas registadas: {motion.presentCount}</p>}
-            {motion.effect === 'renewed' && <p>Mandato renovado. A próxima eleição presidencial regular está prevista para {motion.nextElectionYear}.</p>}
+            {motion.effect === 'renewed' && <p>Mandato renovado. A eleição regular pode abrir a partir de {motion.nextElectionAt ?
+              localDate.format(new Date(motion.nextElectionAt)) : motion.nextElectionYear}.</p>}
             {motion.effect === 'dismissed-president' && <p>Presidente destituído. <a className="gv-inline-link" href={electionsHref}>Ver a eleição de substituição</a></p>}
             {motion.effect === 'dismissed-council' && <p>Titular destituído deste cargo do Conselho Zanza.</p>}
           </div>
@@ -300,18 +303,22 @@ export function GroupMotionsPanel({ group, client, refreshGroups, electionsHref,
     <section className="gv-panel" aria-labelledby="motions-heading">
       <header className="gv-heading"><Scale size={23} aria-hidden="true" />
         <div><h2 id="motions-heading">Moções</h2>
-          <p>O voto é online e secreto. Para haver uma decisão, tem de votar mais de metade dos membros elegíveis.</p>
+          <p>O presidente titular pode propor uma moção de confiança. O voto é online e secreto. Para haver uma decisão, tem de votar mais de metade dos membros elegíveis.</p>
         </div>
       </header>
       {group.model === 'presidential' && !getGroupLeaderId(group) && <p className="gv-card gv-muted">
         A presidência está vaga. <a className="gv-inline-link" href={electionsHref}>Acompanhar a eleição</a>
       </p>}
-      {state?.nextElectionYear && <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {state.nextElectionYear}.</p>}
+      {state?.nextElectionAt ? <p className="gv-card gv-muted">A eleição presidencial regular pode abrir a partir de{' '}
+        <time dateTime={state.nextElectionAt}>{localDate.format(new Date(state.nextElectionAt))}</time> (Lisboa).</p> :
+        state?.nextElectionYear && <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {state.nextElectionYear}.</p>}
       {!client && <p className="gv-card gv-muted">As moções estão disponíveis nos grupos partilhados com sessão iniciada.</p>}
       {client && !state && !failed && <p role="status">A carregar as moções…</p>}
       {failed && <div className="gv-card"><p role="alert">Não foi possível carregar as moções.</p>
         <button type="button" className="button button--quiet" onClick={() => void refresh()}>Tentar novamente</button></div>}
       {error && <p className="gv-error" role="alert">{error}</p>}
+      {state?.canProposeConfidence && active.some((motion) => motion.officeId === group.roles.find(({ kind }) => kind === 'president')?.id) &&
+        <p className="gv-muted">Já há uma moção em curso para a presidência.</p>}
       {state && group.model === 'presidential' && offices.length > 0 && !kind && <div className="gv-actions">
         {state.canProposeConfidence && president && <button type="button" className="button button--primary"
           disabled={busy} onClick={() => setKind('confidence')}>Propor moção de confiança</button>}

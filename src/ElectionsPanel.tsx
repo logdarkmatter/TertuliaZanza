@@ -35,7 +35,9 @@ function getMemberName(group: Group, personId: string | undefined) {
   return group.members.find((member) => member.id === personId)?.name ?? 'Antigo membro';
 }
 
-function ElectionProposalForm({ group, propose }: { group: Group; propose: ElectionActions['propose'] }) {
+function ElectionProposalForm({ group, propose, presidentialRoster }: {
+  group: Group; propose: ElectionActions['propose']; presidentialRoster?: boolean;
+}) {
   const modelOptions = (Object.keys(governance) as Model[]).filter((entry) => entry !== group.model);
   const [purpose, setPurpose] = useState<Election['purpose']>(group.model === 'assembly' ? 'model' : 'leadership');
   const [model, setModel] = useState(modelOptions[0]);
@@ -49,6 +51,7 @@ function ElectionProposalForm({ group, propose }: { group: Group; propose: Elect
   const selectedCandidateIds = candidateIds.filter((id) => eligibleCandidateIds.has(id));
   const allCandidatesSelected = eligibleCandidateIds.size > 0 && selectedCandidateIds.length === eligibleCandidateIds.size;
   const someCandidatesSelected = selectedCandidateIds.length > 0 && !allCandidatesSelected;
+  const automaticRoster = purpose === 'leadership' && presidentialRoster;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,7 +78,7 @@ function ElectionProposalForm({ group, propose }: { group: Group; propose: Elect
           <option value="model">Mudar o modelo de governação</option>
         </select>
       </label>
-      {purpose === 'leadership' ? (
+      {automaticRoster ? <p>O boletim inclui os membros elegíveis automaticamente. O mandato seguinte exige outro titular.</p> : purpose === 'leadership' ? (
         <fieldset className="gv-choices">
           <legend>Candidatos</legend>
           <label className="gv-choice election-candidates__select-all">
@@ -130,8 +133,8 @@ function ElectionProposalForm({ group, propose }: { group: Group; propose: Elect
   );
 }
 
-function PendingElectionCard({ group, actorId, actions, proposal }: {
-  group: Group; actorId: string; actions: ElectionActions; proposal: ElectionProposal;
+function PendingElectionCard({ group, actorId, actions, proposal, presidentialElectionAt }: {
+  group: Group; actorId: string; actions: ElectionActions; proposal: ElectionProposal; presidentialElectionAt?: string;
 }) {
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -152,7 +155,10 @@ function PendingElectionCard({ group, actorId, actions, proposal }: {
         {proposal.automatic && <p>Eleição de substituição após uma moção.</p>}
         <p>{supportCount} de {requiredCount} apoios necessários · {memberCount} {memberCount === 1 ? 'membro' : 'membros'}</p>
         <progress className="election-support__progress" aria-label="Apoios necessários para abrir a votação" value={supportCount} max={requiredCount} />
-        {proposal.purpose === 'leadership' && <p>Candidatos <strong>{proposal.options.filter((option) => option.personId).map((option) => option.label).join(', ')}</strong></p>}
+        {proposal.regularPresidential && presidentialElectionAt && Date.parse(presidentialElectionAt) > Date.now() &&
+          <p>Com apoios suficientes, a votação abre a partir de <time dateTime={presidentialElectionAt}>{displayDate(presidentialElectionAt)}</time> (Lisboa).</p>}
+        {proposal.purpose === 'leadership' && !proposal.regularPresidential &&
+          <p>Candidatos <strong>{proposal.options.filter((option) => option.personId).map((option) => option.label).join(', ')}</strong></p>}
         {proposal.proposedLeaderId && <p>Primeiro titular proposto <strong>{getMemberName(group, proposal.proposedLeaderId)}</strong></p>}
         <p>A votação dura {displayDuration(proposal.durationMinutes)}, a partir da abertura.</p>
       </div>
@@ -261,7 +267,9 @@ function ElectionResult({ election, actorId, expanded }: { election: Election; a
   );
 }
 
-export function ElectionsPanel({ group, actor, onUpdate, shared }: GroupFeatureProps & { shared?: SharedElections }) {
+export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref }: GroupFeatureProps & {
+  shared?: SharedElections; councilHref: string;
+}) {
   if (!isGroupMember(group, actor.id)) return null;
 
   const actions: ElectionActions = shared?.actions ?? {
@@ -276,6 +284,8 @@ export function ElectionsPanel({ group, actor, onUpdate, shared }: GroupFeatureP
   const { elections, electionProposal } = shared ? shared.data ?? { elections: [], electionProposal: undefined } : getGovernanceState(group);
   const open = elections.find((item) => item.status === 'open');
   const past = elections.filter((item) => item.status !== 'open');
+  const presidentialElectionAt = shared?.data?.presidentialElectionAt;
+  const termStartedAt = shared?.data?.presidentialTermStartedAt;
   const results = past.length > 0 && (
     <section className="gv-list" aria-label="Resultados das eleições" aria-live="polite">
       <h3>Resultados das eleições</h3>
@@ -286,7 +296,17 @@ export function ElectionsPanel({ group, actor, onUpdate, shared }: GroupFeatureP
   return (
     <section className="gv-panel" aria-labelledby="gv-election-title">
       <div className="gv-heading"><Vote size={24} aria-hidden="true" /><div><h2 id="gv-election-title">Eleições</h2><p>A votação abre com o apoio de pelo menos 75% dos membros. Para ser aprovada, uma opção precisa de mais de metade dos votos secretos expressos.</p></div></div>
-      {shared?.data?.nextPresidentialElectionYear && <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {shared.data.nextPresidentialElectionYear}.</p>}
+      {termStartedAt && presidentialElectionAt ? <div className="gv-card gv-card__heading">
+        <h3>Mandato presidencial de 12 meses</h3>
+        <p>Início em <time dateTime={termStartedAt}>{displayDate(termStartedAt)}</time>. A votação regular pode abrir a partir de{' '}
+          <time dateTime={presidentialElectionAt}>{displayDate(presidentialElectionAt)}</time> (Lisboa).</p>
+        <p>O novo mandato começa quando for eleito um titular. Todos os membros elegíveis podem votar à distância.</p>
+      </div> : shared?.data?.nextPresidentialElectionYear &&
+        <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {shared.data.nextPresidentialElectionYear}.</p>}
+      {shared?.data?.initialCouncilRequired !== undefined && <div className="gv-card gv-card__heading">
+        <h3>Conselho Zanza do novo mandato</h3>
+        <div><a className="button button--primary" href={councilHref}>Preparar a primeira proposta do Conselho</a></div>
+      </div>}
       {shared?.failed && <div className="gv-card"><p role="alert">Não foi possível carregar as eleições.</p>
         <button type="button" className="button button--quiet" onClick={() => void shared.refresh()}>Tentar novamente</button></div>}
       {!ready && !shared?.failed && <p role="status">A carregar as eleições…</p>}
@@ -294,8 +314,9 @@ export function ElectionsPanel({ group, actor, onUpdate, shared }: GroupFeatureP
         {!open && results}
         {open && <Ballot key={`${open.id}:${actor.id}`} group={group} actorId={actor.id} actions={actions} election={open} />}
         {!open && electionProposal && <PendingElectionCard key={`${electionProposal.id}:${actor.id}`} group={group} actorId={actor.id}
-          actions={actions} proposal={electionProposal} />}
-        {!open && !electionProposal && <ElectionProposalForm key={`${group.id}:${group.model}:${actor.id}`} group={group} propose={actions.propose} />}
+          actions={actions} proposal={electionProposal} presidentialElectionAt={presidentialElectionAt} />}
+        {!open && !electionProposal && <ElectionProposalForm key={`${group.id}:${group.model}:${actor.id}`} group={group}
+          propose={actions.propose} presidentialRoster={shared?.data?.presidentialRoster} />}
         {open && results}
       </>}
     </section>

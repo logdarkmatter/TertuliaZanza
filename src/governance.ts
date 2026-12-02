@@ -11,6 +11,7 @@ type ElectionQuestion = {
   fromModel: Model;
   proposedModel?: Model;
   proposedLeaderId?: string;
+  regularPresidential?: boolean;
   options: ElectionOption[];
 };
 
@@ -453,5 +454,6 @@ export function removeOffice(group: Group, actorId: string, officeId: string | n
 
 export function getElectionTitle(election: ElectionQuestion): string {
   if (election.purpose === 'model' && election.proposedModel) return `Mudança para ${formatModel(election.proposedModel)}`;
+  if (election.regularPresidential) return 'Eleição presidencial regular';
   return election.fromModel === 'monarchy' ? 'Eleição para rei' : 'Eleição presidencial';
 }

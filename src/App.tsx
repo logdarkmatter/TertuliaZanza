@@ -453,7 +453,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <GroupConstitutionPanel groupId={props.group.id} client={client} savedVersions={props.group.rules?.constitution}
         localVersions={legacyConstitution} noticeId={noticeId} />;
     case 'elections':
-      return <ElectionsPanel {...props} shared={sharedElections} />;
+      return <ElectionsPanel {...props} shared={sharedElections} councilHref={groupLink(props.group, 'executive-council')} />;
     case 'motions':
       return <GroupMotionsPanel group={props.group} client={client} refreshGroups={refreshGroups}
         electionsHref={groupLink(props.group, 'elections')} noticeId={noticeId} />;
@@ -465,7 +465,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}
         section={section === 'executive' ? 'management' : section === 'executive-council' ? 'council' : 'history'}
         managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')}
-        councilHref={groupLink(props.group, 'executive-council')} onRefreshGroup={refreshGroups} />;
+        councilHref={groupLink(props.group, 'executive-council')} motionsHref={groupLink(props.group, 'motions')} onRefreshGroup={refreshGroups} />;
     case 'agenda':
       return <GroupActivityPanel {...props} section={section} eventId={eventId} sharedCalendar={sharedCalendar} />;
     case 'gossip':

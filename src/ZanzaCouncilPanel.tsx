@@ -12,7 +12,10 @@ type CouncilNominee = {
   id: string; title: string; name: string; hasVoted?: boolean; outcome?: 'approved' | 'rejected' | 'unavailable'; yes?: number; no?: number;
 };
 type CouncilElection = { id: string; closesAt: string; closedAt?: string; eligible: boolean; nominees: CouncilNominee[] };
-export type ZanzaCouncilState = { executiveRevision: number; canNominate: boolean; seats: CouncilSeat[]; elections: CouncilElection[] };
+export type ZanzaCouncilState = {
+  executiveRevision: number; canNominate: boolean; initialRequiredCount?: number | null;
+  seats: CouncilSeat[]; elections: CouncilElection[];
+};
 
 const dateFormat = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
@@ -90,6 +93,9 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
   const closesAt = active?.closesAt;
   const availableSeats = state?.seats.filter(({ available }) => available) ?? [];
   const nomination = Object.fromEntries(availableSeats.flatMap(({ id }) => nominees[id] ? [[id, nominees[id]]] : []));
+  const nominationCount = Object.keys(nomination).length;
+  const requiredCount = state?.initialRequiredCount;
+  const canSubmit = nominationCount > 0 && (requiredCount == null || nominationCount === requiredCount);
 
   const refresh = useCallback(async () => {
     if (!client) return;
@@ -158,7 +164,7 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
 
   async function propose(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!client || !Object.keys(nomination).length) return;
+    if (!client || !canSubmit) return;
     const saved = await write(client.rpc('tz_nominate_zanza_council', {
       p_group_id: groupId, p_nominees: nomination, p_duration_minutes: Number(duration),
     }));
@@ -219,6 +225,8 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
       {state && !active && state.canNominate && state.seats.length <= maximumGroupOffices && availableSeats.length > 0 &&
         <form className="gv-card gv-form" onSubmit={propose}>
           <h3>Propor titulares</h3>
+          {requiredCount != null && requiredCount > 0 && <p>Primeira proposta do mandato · escolhe {requiredCount}{' '}
+            {requiredCount === 1 ? 'titular' : 'titulares'} para votação individual à distância.</p>}
           <div className="gv-form__columns">
             {availableSeats.map((seat) => (
               <label key={seat.id} className="gv-field">
@@ -237,7 +245,7 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup }: {
             <input type="number" min="1" max="2147483647" step="1" required value={duration} disabled={busy}
               onChange={(event) => setDuration(event.target.value)} />
           </label>
-          <button type="submit" className="button button--primary gv-action" disabled={busy || !Object.keys(nomination).length}>Abrir votação</button>
+          <button type="submit" className="button button--primary gv-action" disabled={busy || !canSubmit}>Abrir votação</button>
         </form>}
       {state && <CouncilHistory elections={state.elections.filter(({ closedAt }) => closedAt)} />}
     </section>
