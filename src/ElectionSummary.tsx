@@ -3,6 +3,7 @@ import { Vote } from 'lucide-react';
 import { isGroupMember } from './domain';
 import type { Group, Person } from './domain';
 import { getElectionDeadline, getElectionSupport, getElectionTitle, getGovernanceState } from './governance';
+import { getGroupElectionsHref } from './electionLinks';
 import './election-summary.css';
 
 const lisbonDateTime = new Intl.DateTimeFormat('pt-PT', {
@@ -12,6 +13,7 @@ const lisbonDateTime = new Intl.DateTimeFormat('pt-PT', {
 });
 
 type Summary = {
+  id: string;
   status: string;
   title: string;
   description: ReactNode;
@@ -30,6 +32,7 @@ function getSummary(group: Group, actorId: string): Summary | undefined {
     const closingTime = Number.isFinite(deadline) ? new Date(deadline) : undefined;
 
     return {
+      id: open.id,
       status: expired ? 'A apurar' : 'A votar',
       title: getElectionTitle(open),
       description: expired ? 'O prazo de votação terminou.' : closingTime ? (
@@ -45,6 +48,7 @@ function getSummary(group: Group, actorId: string): Summary | undefined {
     const canSupport = !electionProposal.supporterIds.includes(actorId);
 
     return {
+      id: electionProposal.id,
       status: 'A recolher apoios',
       title: getElectionTitle(electionProposal),
       description: `${supportCount} de ${requiredCount} apoios para abrir a votação.`,
@@ -60,6 +64,7 @@ function getSummary(group: Group, actorId: string): Summary | undefined {
   const result = latest.purpose === 'leadership' && winner ? `${winner.label} venceu a eleição.` : 'Mudança aprovada.';
 
   return {
+    id: latest.id,
     status: 'Apurada',
     title: getElectionTitle(latest),
     description: latest.status === 'applied' ? result : 'A votação terminou sem alteração.',
@@ -68,7 +73,7 @@ function getSummary(group: Group, actorId: string): Summary | undefined {
   };
 }
 
-export function ElectionSummary({ group, actor, electionsHref }: { group: Group; actor: Person; electionsHref: string }) {
+export function ElectionSummary({ group, actor }: { group: Group; actor: Person }) {
   if (group.archived || !isGroupMember(group, actor.id)) return null;
 
   const summary = getSummary(group, actor.id);
@@ -84,7 +89,7 @@ export function ElectionSummary({ group, actor, electionsHref }: { group: Group;
         </div>
         <p>{summary.description}</p>
       </div>
-      <a className={`button ${summary.actionable ? 'button--primary' : 'button--quiet'}`} href={electionsHref}>
+      <a className={`button ${summary.actionable ? 'button--primary' : 'button--quiet'}`} href={getGroupElectionsHref(group.id, undefined, summary.id)}>
         {summary.action}
       </a>
     </section>

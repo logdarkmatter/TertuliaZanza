@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckCircle2, Clock3, LockKeyhole, Vote } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, ClipboardList, Clock3, History, LockKeyhole, Plus, Vote } from 'lucide-react';
 import { canManageGroup, formatGroupTermMonths, formatModel, governance, isGroupMember, maximumGroupTermMonths } from './domain';
 import type { Group, GroupFeatureProps, Model } from './domain';
 import {
@@ -9,6 +9,9 @@ import {
 } from './governance';
 import type { Election, ElectionProposal } from './governance';
 import type { ElectionActions, SharedElections } from './sharedElections';
+import { getGroupElectionsHref } from './electionLinks';
+import type { ElectionView } from './electionLinks';
+import { PersonAvatar } from './ProfileAvatar';
 import './governance.css';
 import './elections.css';
 
@@ -66,11 +69,8 @@ function ElectionProposalForm({ group, propose, presidentialRoster }: {
   }
 
   return (
-    <form className="gv-card gv-form" onSubmit={submit}>
-      <div className="gv-card__heading">
-        <h3>Propor eleição</h3>
-        <p>A tua proposta conta como o primeiro apoio. A votação abre ao atingir o apoio de pelo menos 75% dos membros.</p>
-      </div>
+    <form className="gv-form election-fold__body" onSubmit={submit}>
+      <p className="gv-muted">Ao propor uma eleição, registas o primeiro apoio. São necessários pelo menos 75% dos membros para abrir a votação.</p>
       <label className="gv-field">
         <span>Tipo de eleição</span>
         <select value={purpose} onChange={(event) => { setPurpose(event.target.value as Election['purpose']); setError(undefined); }}>
@@ -92,12 +92,13 @@ function ElectionProposalForm({ group, propose, presidentialRoster }: {
           </label>
           <div className="gv-candidates" id={candidateListId}>
             {group.members.map((member) => (
-              <label className="gv-choice" key={member.id}>
+              <label className="gv-choice election-candidate" key={member.id}>
                 <input type="checkbox" checked={candidateIds.includes(member.id)} onChange={(event) => {
                   const checked = event.target.checked;
                   setCandidateIds((previous) => checked ? [...previous, member.id] : previous.filter((id) => id !== member.id));
                   setError(undefined);
                 }} />
+                <PersonAvatar person={member} />
                 <span>{member.name}</span>
               </label>
             ))}
@@ -149,7 +150,7 @@ function PendingElectionCard({ group, actorId, actions, proposal, regularElectio
   }
 
   return (
-    <article className="gv-card gv-card--ballot">
+    <article className="gv-card gv-card--ballot gv-notice-target" id={`election-${proposal.id}`} tabIndex={-1}>
       <div className="gv-card__heading">
         <div className="gv-card__title-row"><h3>{getElectionTitle(proposal)}</h3><span className="gv-tag">A recolher apoios</span></div>
         {proposal.automatic && <p>Eleição de substituição após uma moção.</p>}
@@ -216,12 +217,14 @@ function Ballot({ group, actorId, actions, election }: {
           <fieldset className="gv-choices" disabled={saving}>
             <legend>Boletim secreto</legend>
             <div className="gv-candidates">
-              {election.options.map((option) => (
-                <label key={option.id} className="gv-choice">
-                  <input type="radio" name="ballot-choice" value={option.id} required checked={selection === option.id} onChange={() => { setSelection(option.id); setError(undefined); }} />
+              {election.options.map((option) => {
+                const person = group.members.find(({ id }) => id === option.personId);
+                return <label key={option.id} className="gv-choice election-candidate">
+                  <input type="radio" name={`ballot-choice-${election.id}`} value={option.id} required checked={selection === option.id} onChange={() => { setSelection(option.id); setError(undefined); }} />
+                  {person && <PersonAvatar person={person} />}
                   <span>{option.label}</span>
-                </label>
-              ))}
+                </label>;
+              })}
             </div>
           </fieldset>
           <button type="submit" className="button button--primary gv-action" disabled={!selection || saving}><LockKeyhole size={16} aria-hidden="true" /> Votar em segredo</button>
@@ -249,13 +252,16 @@ function ElectionResult({ election, actorId, expanded }: { election: Election; a
   const voteCount = election.options.reduce((total, option) => total + (election.tally[option.id] ?? 0), 0);
   const winner = election.options.find((option) => option.id === election.winnerId);
   return (
-    <details className="gv-card gv-card--fold gv-notice-target" id={`election-${election.id}`} tabIndex={-1} open={expanded || undefined}>
-      <summary className="gv-summary">
-        <strong>{getElectionTitle(election)}</strong>
+    <details className="gv-card election-fold gv-notice-target" id={`election-${election.id}`} tabIndex={-1} open={expanded || undefined}>
+      <summary className="election-fold__summary election-result__summary">
+        <span className="election-fold__label"><strong>{getElectionTitle(election)}</strong>
+          {election.closedAt && <small><time dateTime={election.closedAt}>{displayDate(election.closedAt)}</time></small>}
+        </span>
         <span className={`gv-tag ${election.status === 'applied' ? 'gv-tag--active' : ''}`}>{election.status === 'applied' ? 'Aprovada' : 'Sem alteração'}</span>
+        <ChevronDown size={17} aria-hidden="true" />
       </summary>
-      <div className="gv-fold__body">
-        <p className="gv-muted">{election.closedAt && `Apurada a ${displayDate(election.closedAt)} · `}{voteCount} {voteCount === 1 ? 'voto' : 'votos'}</p>
+      <div className="gv-list election-fold__body">
+        <p className="gv-muted">{voteCount} {voteCount === 1 ? 'voto' : 'votos'}</p>
         {election.participantIds.includes(actorId) && <p className="gv-message"><CheckCircle2 size={18} aria-hidden="true" /> Participaste nesta votação. A tua escolha continua secreta.</p>}
         {winner && <p>Opção com maioria <strong>{winner.label}</strong></p>}
         {!winner && <p>{voteCount ? 'Nenhuma opção obteve a maioria.' : 'A votação terminou sem votos.'}</p>}
@@ -267,8 +273,14 @@ function ElectionResult({ election, actorId, expanded }: { election: Election; a
   );
 }
 
-export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, noticeId }: GroupFeatureProps & {
-  shared?: SharedElections; councilHref: string; noticeId?: string;
+const electionTabs = [
+  { view: 'proposals', label: 'Propostas', icon: ClipboardList },
+  { view: 'voting', label: 'Em curso', icon: Vote },
+  { view: 'results', label: 'Resultados', icon: History },
+] as const;
+
+export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, view, noticeId }: GroupFeatureProps & {
+  shared?: SharedElections; councilHref: string; view?: ElectionView; noticeId?: string;
 }) {
   const actions: ElectionActions = shared?.actions ?? {
     propose: (draft) => onUpdate((next) => proposeElection(next, actor.id, draft), 'Proposta registada.'),
@@ -286,49 +298,78 @@ export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, no
   const termStartedAt = shared?.data?.termStartedAt ?? shared?.data?.presidentialTermStartedAt;
   const termMonths = shared?.data?.termMonths ?? group.termMonths ?? maximumGroupTermMonths;
   const termNotice = group.model === 'monarchy' ? 'royal-term' : 'presidential-term';
-  const linkedStatus = noticeId === termNotice && regularElectionAt ? 'term' : elections.find(({ id }) => id === noticeId)?.status;
+  const linkedView: ElectionView | undefined = !noticeId ? undefined
+    : noticeId === termNotice && termStartedAt && regularElectionAt ? 'proposals'
+      : open?.id === noticeId ? 'voting'
+        : electionProposal?.id === noticeId ? 'proposals'
+          : past.some(({ id }) => id === noticeId) ? 'results' : undefined;
+  const currentView = linkedView ?? view ?? (open ? 'voting' : electionProposal || !past.length ? 'proposals' : 'results');
+
   useEffect(() => {
-    if (!noticeId || !linkedStatus) return;
+    if (!noticeId || !linkedView) return;
     const linked = document.getElementById(`election-${noticeId}`);
+    if (linked instanceof HTMLDetailsElement) linked.open = true;
     linked?.focus({ preventScroll: true });
     linked?.scrollIntoView({ block: 'nearest' });
-  }, [noticeId, linkedStatus]);
+  }, [noticeId, linkedView]);
 
   if (!isGroupMember(group, actor.id)) return null;
-  const results = past.length > 0 && (
-    <section className="gv-list" aria-label="Resultados das eleições" aria-live="polite">
-      <h3>Resultados das eleições</h3>
-      {past.map((election, index) => <ElectionResult key={election.id} election={election} actorId={actor.id}
-        expanded={election.id === noticeId || (!noticeId && !open && index === 0)} />)}
-    </section>
-  );
 
   return (
     <section className="gv-panel" aria-labelledby="gv-election-title">
-      <div className="gv-heading"><Vote size={24} aria-hidden="true" /><div><h2 id="gv-election-title">Eleições</h2><p>A votação abre com o apoio de pelo menos 75% dos membros. Para ser aprovada, uma opção precisa de mais de metade dos votos secretos expressos.</p></div></div>
-      {termStartedAt && regularElectionAt ? <div className="gv-card gv-card__heading gv-notice-target" id={`election-${termNotice}`} tabIndex={-1}>
-        <h3>{group.model === 'monarchy' ? 'Reinado' : 'Mandato presidencial'} de {formatGroupTermMonths(termMonths)}</h3>
-        <p>Início em <time dateTime={termStartedAt}>{displayDate(termStartedAt)}</time>. A votação regular pode abrir a partir de{' '}
-          <time dateTime={regularElectionAt}>{displayDate(regularElectionAt)}</time> (Lisboa).</p>
-        <p>O novo mandato começa quando for eleito um titular. Todos os membros elegíveis podem votar à distância.</p>
-      </div> : shared?.data?.nextPresidentialElectionYear &&
-        <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {shared.data.nextPresidentialElectionYear}.</p>}
-      {shared?.data?.initialCouncilRequired !== undefined && <div className="gv-card gv-card__heading">
-        <h3>Conselho Zanza do novo mandato</h3>
-        <div><a className="button button--primary" href={councilHref}>Preparar a primeira proposta do Conselho</a></div>
-      </div>}
+      <div className="gv-heading"><Vote size={24} aria-hidden="true" /><h2 id="gv-election-title">Eleições</h2></div>
+      <nav className="election-tabs" aria-label="Secções das eleições">
+        {electionTabs.map(({ view: tabView, label, icon: Icon }) => <a key={tabView}
+          href={getGroupElectionsHref(group.id, tabView)} aria-current={currentView === tabView ? 'page' : undefined}>
+          <Icon size={17} aria-hidden="true" /> {label}
+        </a>)}
+      </nav>
       {shared?.failed && <div className="gv-card"><p role="alert">Não foi possível carregar as eleições.</p>
         <button type="button" className="button button--quiet" onClick={() => void shared.refresh()}>Tentar novamente</button></div>}
       {!ready && !shared?.failed && <p role="status">A carregar as eleições…</p>}
-      {ready && <>
-        {!open && results}
-        {open && <Ballot key={`${open.id}:${actor.id}`} group={group} actorId={actor.id} actions={actions} election={open} />}
-        {!open && electionProposal && <PendingElectionCard key={`${electionProposal.id}:${actor.id}`} group={group} actorId={actor.id}
-          actions={actions} proposal={electionProposal} regularElectionAt={regularElectionAt} />}
-        {!open && !electionProposal && <ElectionProposalForm key={`${group.id}:${group.model}:${actor.id}`} group={group}
-          propose={actions.propose} presidentialRoster={shared?.data?.presidentialRoster} />}
-        {open && results}
-      </>}
+      {ready && currentView === 'proposals' && <section className="gv-list" aria-label="Propostas de eleição">
+        {open ? <div className="gv-card gv-card__heading">
+          <h3>Já há uma votação em curso</h3>
+          <a className="election-inline-link" href={getGroupElectionsHref(group.id, 'voting', open.id)}>Ver votação <ArrowRight size={16} aria-hidden="true" /></a>
+        </div> : electionProposal ? <PendingElectionCard key={`${electionProposal.id}:${actor.id}`} group={group} actorId={actor.id}
+          actions={actions} proposal={electionProposal} regularElectionAt={regularElectionAt} />
+          : <details className="gv-card election-fold">
+            <summary className="election-fold__summary"><Plus size={19} aria-hidden="true" /><strong>Propor eleição</strong><ChevronDown size={17} aria-hidden="true" /></summary>
+            <ElectionProposalForm key={`${group.id}:${group.model}:${actor.id}`} group={group}
+              propose={actions.propose} presidentialRoster={shared?.data?.presidentialRoster} />
+          </details>}
+        {termStartedAt && regularElectionAt ? <details className="gv-card election-fold gv-notice-target" id={`election-${termNotice}`} tabIndex={-1}>
+          <summary className="election-fold__summary"><Clock3 size={18} aria-hidden="true" /><span className="election-fold__label">
+            <strong>{group.model === 'monarchy' ? 'Reinado' : 'Mandato presidencial'} · {formatGroupTermMonths(termMonths)}</strong>
+            <small>Abertura da eleição regular a partir de <time dateTime={regularElectionAt}>{displayDate(regularElectionAt)}</time> (Lisboa)</small>
+          </span><ChevronDown size={17} aria-hidden="true" /></summary>
+          <div className="gv-list election-fold__body">
+            <p>Início em <time dateTime={termStartedAt}>{displayDate(termStartedAt)}</time> (Lisboa).</p>
+            <p>O novo mandato começa quando for eleito um titular. Todos os membros elegíveis podem votar à distância.</p>
+          </div>
+        </details> : shared?.data?.nextPresidentialElectionYear &&
+          <p className="gv-card gv-muted">Próxima eleição presidencial regular prevista para {shared.data.nextPresidentialElectionYear}.</p>}
+        <details className="gv-card election-fold">
+          <summary className="election-fold__summary"><strong>Como funcionam as eleições</strong><ChevronDown size={17} aria-hidden="true" /></summary>
+          <p className="election-fold__body">A votação abre com o apoio de pelo menos 75% dos membros. Uma opção é aprovada com mais de metade dos votos secretos expressos.</p>
+        </details>
+      </section>}
+      {ready && currentView === 'voting' && <section className="gv-list" aria-label="Votações em curso">
+        {open ? <Ballot key={`${open.id}:${actor.id}`} group={group} actorId={actor.id} actions={actions} election={open} />
+          : <div className="gv-card gv-card__heading">
+            <h3>Nenhuma votação em curso</h3>
+            {electionProposal ? <a className="election-inline-link" href={getGroupElectionsHref(group.id, 'proposals', electionProposal.id)}>Ver proposta <ArrowRight size={16} aria-hidden="true" /></a>
+              : past[0] && <a className="election-inline-link" href={getGroupElectionsHref(group.id, 'results', past[0].id)}>Ver último resultado <ArrowRight size={16} aria-hidden="true" /></a>}
+          </div>}
+      </section>}
+      {ready && currentView === 'results' && <section className="gv-list" aria-label="Resultados das eleições">
+        {shared?.data?.initialCouncilRequired !== undefined && <div className="gv-card gv-card__heading">
+          <h3>Conselho Zanza do novo mandato</h3>
+          <div><a className="button button--quiet" href={councilHref}>Preparar a primeira proposta do Conselho</a></div>
+        </div>}
+        {past.length ? past.map((election) => <ElectionResult key={election.id} election={election} actorId={actor.id}
+          expanded={election.id === noticeId} />) : <p className="gv-card gv-muted">Ainda não há resultados de eleições.</p>}
+      </section>}
     </section>
   );
 }

@@ -1,9 +1,58 @@
+.election-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .35rem;
+  padding: .3rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: var(--surface);
+}
+
+.election-tabs a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  padding: .4rem;
+  border-radius: .55rem;
+  color: var(--muted);
+  font-size: .92rem;
+  font-weight: 700;
+}
+.election-tabs svg { flex: none; }
+.election-tabs a:hover { background: var(--hover-bg); color: var(--ink); }
+.election-tabs a[aria-current='page'] { background: var(--accent-soft); color: var(--accent); }
+
+.election-fold__summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: .55rem;
+  list-style: none;
+  cursor: pointer;
+}
+.election-fold__summary::-webkit-details-marker { display: none; }
+.election-fold__summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: .35rem; }
+.election-fold__summary:hover strong { color: var(--accent); }
+.election-fold__summary strong { font-family: var(--display); line-height: 1.23; overflow-wrap: anywhere; }
+.election-fold__summary svg { flex: none; color: var(--accent); }
+.election-fold__summary svg:last-child { margin-inline-start: auto; }
+.election-fold[open] > summary svg:last-child { transform: rotate(180deg); }
+.election-fold__label { display: grid; flex: 1; min-width: 0; gap: .22rem; }
+.election-fold__label small { color: var(--muted); line-height: 1.4; }
+.election-fold__body { margin-top: .65rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.election-inline-link { display: inline-flex; align-items: center; justify-self: start; gap: .4rem; min-height: 2.75rem; color: var(--accent); font-weight: 700; }
+.election-inline-link:hover { text-decoration: underline; text-underline-offset: .18em; }
+.election-inline-link svg { flex: none; }
+
 .election-candidates__select-all {
   width: fit-content;
   margin-block-end: .5rem;
   font-weight: 650;
   cursor: pointer;
 }
+.election-candidate .avatar { flex: 0 0 1.8rem; width: 1.8rem; height: 1.8rem; }
 
 .election-support__progress {
   width: min(100%, 22rem);
@@ -22,3 +71,10 @@
 :root[data-theme='dark'] .election-support__progress::-webkit-progress-bar { background: var(--control-bg); }
 :root[data-theme='dark'] .election-support__progress::-webkit-progress-value { background: var(--accent); }
 :root[data-theme='dark'] .election-support__progress::-moz-progress-bar { background: var(--accent); }
+
+@media (max-width: 540px) {
+  .election-tabs a { flex-direction: column; min-height: 3rem; padding-inline: .15rem; gap: .25rem; font-size: .84rem; }
+  .election-result__summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .election-result__summary .gv-tag { grid-row: 2; justify-self: start; }
+  .election-result__summary svg:last-child { grid-column: 2; grid-row: 1; }
+}
