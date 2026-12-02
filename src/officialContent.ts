@@ -54,7 +54,7 @@ export function decideDecree(group: Group, actorId: string, proposalId: string, 
 }
 
 export function publishCommunication(group: Group, actor: Person, draft: DecreeDraft) {
-  if (!canManageGroup(group, actor.id)) throw new Error('Só quem lidera o grupo pode publicar comunicados.');
+  if (!canManageGroupOperations(group, actor.id)) throw new Error('O teu cargo não permite publicar comunicados.');
   const communication: StateCommunication = {
     ...normalizeDecree(draft), id: crypto.randomUUID(), authorId: actor.id, authorName: actor.name,
     publishedAt: new Date().toISOString(),

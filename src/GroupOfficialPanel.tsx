@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Megaphone, Plus } from 'lucide-react';
-import { canManageGroup } from './domain';
+import { canManageGroup, canManageGroupOperations } from './domain';
 import type { GroupFeatureProps } from './domain';
 import { DecreesSection } from './GroupRulesPanel';
 import { decideDecree, getOfficialContent, publishCommunication, submitDecree } from './officialContent';
@@ -134,12 +134,12 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
     }
   }
 
-  const canPublish = canManageGroup(group, actor.id);
+  const canPublishDecrees = canManageGroup(group, actor.id);
   async function submit(draft: DecreeSubmission) {
-    const message = draft.id ? 'Nova versão do decreto publicada.' : canPublish ? 'Decreto publicado.' : 'Proposta enviada para aprovação.';
+    const message = draft.id ? 'Nova versão do decreto publicada.' : canPublishDecrees ? 'Decreto publicado.' : 'Proposta enviada para aprovação.';
     return client ? write(client.rpc('tz_submit_decree', {
       p_group_id: groupId, p_decree_id: draft.id ?? null, p_version: draft.version, p_title: draft.title, p_text: draft.text,
-      p_proposal: !canPublish,
+      p_proposal: !canPublishDecrees,
     }), message) : onUpdate((entry) => submitDecree(entry, actor, draft), message);
   }
 
@@ -184,7 +184,8 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
       {notice && <p role="status">{notice}</p>}
       {content && (section === 'decrees'
         ? <DecreesSection group={group} actor={actor} content={content} legacyDecrees={previous} onSubmit={submit} onDecide={decide} />
-        : <Communications canPublish={canPublish} label={communicationsLabel} messages={content.communications} onPublish={publish} />)}
+        : <Communications canPublish={canManageGroupOperations(group, actor.id)} label={communicationsLabel}
+          messages={content.communications} onPublish={publish} />)}
     </div>
   );
 }
