@@ -59,6 +59,7 @@
 .rules-rich-text > * { margin: 0; }
 .rules-rich-text p, .rules-rich-text li { white-space: pre-wrap; }
 .rules-rich-text :is(ul, ol) { padding-inline-start: 1.5rem; }
+.rules-rich-text li > :is(ul, ol) { margin: .25rem 0 .4rem; }
 .rules-rich-text li + li { margin-top: .2rem; }
 .rules-rich-text :is(h3, h4, h5, h6) {
   font-family: var(--display);
@@ -118,6 +119,7 @@
 .rules-text-editor__tools button:hover { background: var(--accent-soft); }
 .rules-text-editor__tools button:focus-visible,
 .rules-text-editor__preview summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rules-text-editor__hint { color: var(--muted); font-size: .82rem; line-height: 1.4; }
 .rules-text-editor__preview summary { color: var(--accent); font-size: .87rem; font-weight: 700; cursor: pointer; }
 .rules-text-editor__preview > :not(summary) {
   margin: .45rem 0 0;
@@ -131,6 +133,9 @@
 .rules-editor__error { color: #a02732; font-size: .9rem; }
 .constitution-ballot__duration { max-width: 13rem; }
 .constitution-ballot__proposal { margin-top: 0; }
+.constitution-reader__heading { align-items: center; padding-bottom: .95rem; border-bottom: 1px solid var(--line); }
+.constitution-reader__versions { width: min(100%, 15rem); }
+.constitution-reader > .rules-version__text { margin-top: 1rem; }
 
 .rules-creation__body { display: grid; gap: .85rem; padding-top: .8rem; }
 .rules-creation__draft {

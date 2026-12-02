@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { BookOpen, CheckCircle2, LockKeyhole, Pencil } from 'lucide-react';
-import { VersionByline, VersionHistory } from './GroupRulesPanel';
+import { VersionByline } from './GroupRulesPanel';
 import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
 import { constitutionTextLimit } from './rules';
 import type { RuleVersion } from './rules';
@@ -35,6 +35,7 @@ export type ConstitutionState = {
 const ballotDate = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
 });
+const versionDate = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short', timeZone: 'Europe/Lisbon' });
 const durations = [
   { minutes: 1440, label: '24 horas' }, { minutes: 2880, label: '48 horas' },
   { minutes: 4320, label: '72 horas' }, { minutes: 10080, label: '7 dias' },
@@ -114,9 +115,13 @@ export function GroupConstitutionPanel({ groupId, client, savedVersions = [], lo
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft>();
+  const [selectedVersion, setSelectedVersion] = useState<number>();
   const request = useRef<AbortController | null>(null);
   const versions = state?.versions ?? savedVersions;
   const latest = versions.at(-1);
+  const previousVersions = versions.slice(0, -1).reverse();
+  const previous = previousVersions.find(({ version }) => version === selectedVersion);
+  const readableVersion = previous ?? latest;
   const openBallot = state?.ballots.find(({ status }) => status === 'open');
   const closesAt = openBallot?.closesAt;
   const closedBallots = state?.ballots.filter(({ status }) => status !== 'open') ?? [];
@@ -252,11 +257,24 @@ export function GroupConstitutionPanel({ groupId, client, savedVersions = [], lo
       {openBallot && <ActiveBallot key={openBallot.id} ballot={openBallot} busy={busy} onVote={vote}
         linked={openBallot.id === noticeId} />}
 
-      {latest ? <article className="rules-card" aria-label="Constituição em vigor">
-        <h3>Em vigor</h3>
-        <VersionByline version={latest} />
-        <FormattedRuleText className="rules-version__text" value={latest.text} baseHeading={4} />
-        <VersionHistory versions={versions} />
+      {latest && readableVersion ? <article className="rules-card constitution-reader" aria-labelledby="constitution-version-heading">
+        <header className="rules-card__heading constitution-reader__heading">
+          <div>
+            <h3 id="constitution-version-heading" aria-live="polite">{previous ? 'Versão anterior' : 'Versão em vigor'}</h3>
+            <VersionByline version={readableVersion} />
+          </div>
+          {previousVersions.length > 0 && <label className="rules-editor__field constitution-reader__versions">
+            <span>Histórico de versões</span>
+            <select value={previous?.version ?? ''}
+              onChange={(event) => setSelectedVersion(event.target.value ? Number(event.target.value) : undefined)}>
+              <option value="">Versão {latest.version} · Em vigor</option>
+              {previousVersions.map((version) => <option key={version.version} value={version.version}>
+                Versão {version.version} · {versionDate.format(new Date(version.publishedAt))}
+              </option>)}
+            </select>
+          </label>}
+        </header>
+        <FormattedRuleText className="rules-version__text" value={readableVersion.text} baseHeading={4} />
       </article> : <p className="rules-card rules-section__empty">O grupo ainda não publicou uma constituição.</p>}
 
       <BallotHistory ballots={closedBallots} noticeId={noticeId} />

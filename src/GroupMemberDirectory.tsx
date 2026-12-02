@@ -25,7 +25,7 @@ const journeyLabels: Record<JourneyEvent['kind'], string> = {
   'first-president-confirmed': 'Nomeação confirmada na criação do grupo', 'founding-president': 'Primeiro presidente do grupo',
   'president-elected': 'Eleito pelo grupo', 'president-model-election': 'Eleito na mudança de modelo',
   'president-handover': 'Assumiu por passagem do cargo', 'minister-approved': 'Nomeação aprovada pelo grupo',
-  'minister-recorded': 'Cargo registado no executivo · Data de nomeação indisponível',
+  'minister-recorded': 'Nomeação recuperada para o percurso',
 };
 
 function MemberDate({ value }: { value: string }) {

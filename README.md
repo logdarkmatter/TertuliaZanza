@@ -54,6 +54,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    34. [20261202029000_reconcile_member_appointment_journeys.sql](supabase/migrations/20261202029000_reconcile_member_appointment_journeys.sql) reconstructs verified presidential and minister appointments in member journeys.
    35. [20261202030000_backfill_current_minister_journeys.sql](supabase/migrations/20261202030000_backfill_current_minister_journeys.sql) saves existing minister assignments that have no recorded appointment date.
    36. [20261202031000_queue_state_communication_emails.sql](supabase/migrations/20261202031000_queue_state_communication_emails.sql) queues email for new state communications while preserving in-app alerts.
+   37. [20261202032000_date_legacy_minister_journeys.sql](supabase/migrations/20261202032000_date_legacy_minister_journeys.sql) dates recovered minister assignments while preserving verified election dates. It requires the minister backfill migration in step 35.
 
    ```sh
    supabase login

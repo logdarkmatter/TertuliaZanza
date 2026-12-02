@@ -452,7 +452,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <GroupOfficialPanel {...props} section={section} client={client} legacyDecrees={legacyDecrees} noticeId={noticeId}
         communicationsLabel={communicationsLabels[props.group.model]} />;
     case 'constitution':
-      return <GroupConstitutionPanel groupId={props.group.id} client={client} savedVersions={props.group.rules?.constitution}
+      return <GroupConstitutionPanel key={props.group.id} groupId={props.group.id} client={client} savedVersions={props.group.rules?.constitution}
         localVersions={legacyConstitution} noticeId={noticeId} />;
     case 'elections':
       return <ElectionsPanel {...props} shared={sharedElections} councilHref={groupLink(props.group, 'executive-council')} noticeId={noticeId} />;
