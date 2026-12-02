@@ -89,9 +89,9 @@ function PendingRequest({ group, actor, onUpdate, request, onVote, onDecide }: G
       </header>
 
       <div className="admission-request__progress" aria-live="polite">
-        <p><strong>{yes} de {required} apoios necessários</strong> · {total} {total === 1 ? 'membro' : 'membros'}</p>
+        <p><strong>{yes} {yes === 1 ? 'voto a favor' : 'votos a favor'}</strong> · mínimo de {required}</p>
         <progress value={Math.min(yes, required)} max={Math.max(1, required)} aria-label="Votos a favor para a decisão final" />
-        <p>{no} {no === 1 ? 'voto contra' : 'votos contra'}</p>
+        <p>{no} {no === 1 ? 'voto contra' : 'votos contra'} · {total} {total === 1 ? 'membro' : 'membros'}</p>
       </div>
 
       {recordedVote ? <p className="admission-request__receipt" ref={receipt} tabIndex={-1} role="status">
