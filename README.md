@@ -46,6 +46,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    26. [20261202021000_add_configurable_group_terms.sql](supabase/migrations/20261202021000_add_configurable_group_terms.sql) adds terms of 1 to 12 months and regular elections and reminders for both leadership models.
    27. [20261202022000_align_council_terms_and_share_avatars.sql](supabase/migrations/20261202022000_align_council_terms_and_share_avatars.sql) synchronizes Council terms with the presidency and shares profile photos with authorized group viewers.
    28. [20261202023000_add_council_term_notifications.sql](supabase/migrations/20261202023000_add_council_term_notifications.sql) adds Council term-end and first-slate notifications.
+   29. [20261202024000_keep_pending_admission_vote_notifications.sql](supabase/migrations/20261202024000_keep_pending_admission_vote_notifications.sql) keeps admission vote notices available to members who still need to vote while a request is pending.
 
    ```sh
    supabase login
