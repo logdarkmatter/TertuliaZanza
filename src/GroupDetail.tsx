@@ -4,7 +4,9 @@ import { CalendarDays, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyho
 import { getGroupEvents, getLisbonDate } from './activity';
 import { canManageGroup, formatModel, getCover, governance, type Group, type GroupFeatureProps, type Person } from './domain';
 import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
+import { GroupAnthem } from './GroupAnthem';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
+import type { AccountClient } from './supabase';
 import './detail.css';
 
 type GroupDetailProps = {
@@ -19,6 +21,7 @@ type GroupDetailProps = {
   onSaveIdentity?: (identity: GroupIdentity) => Promise<string | undefined>;
   onCloseGroup?: () => string | undefined | Promise<string | undefined>;
   onLeaveGroup?: () => string | undefined | Promise<string | undefined>;
+  client?: AccountClient;
 };
 
 function GroupMembers({ group, actorId }: { group: Group; actorId: string }) {
@@ -67,25 +70,22 @@ function GroupGovernment({ group }: { group: Group }) {
   );
 }
 
-type IdentityProps = Pick<GroupDetailProps, 'group' | 'onUpdate' | 'onSaveIdentity'> & { actorId: string };
+type IdentityProps = Pick<GroupDetailProps, 'group' | 'onUpdate' | 'onSaveIdentity' | 'client'> & { actorId: string };
 
 const identityKeys = ['photo', 'flag', 'anthem'] as const;
 
-function IdentityEditor({ group, onSave, onClose, pending, onPendingChange }: {
+function IdentityEditor({ group, onSave, onClose, pending, onPendingChange, client }: {
   group: Group;
   onSave: (identity: GroupIdentity) => string | undefined | Promise<string | undefined>;
   onClose: () => void;
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
+  client?: AccountClient;
 }) {
   const [original] = useState<GroupIdentity>({ photo: group.photo, flag: group.flag, anthem: group.anthem });
   const [error, setError] = useState('');
-  const editor = useIdentityMedia(original);
-  const changes: GroupIdentity = {};
-  for (const key of identityKeys) {
-    if (editor.values[key] !== original[key]) changes[key] = editor.values[key];
-  }
-  const hasChanges = Object.keys(changes).length > 0;
+  const editor = useIdentityMedia(original, client);
+  const hasChanges = editor.pendingAnthem || identityKeys.some((key) => editor.values[key] !== original[key]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -93,11 +93,16 @@ function IdentityEditor({ group, onSave, onClose, pending, onPendingChange }: {
     setError('');
     onPendingChange(true);
     try {
+      const values = await editor.prepareValues();
+      const changes: GroupIdentity = {};
+      for (const key of identityKeys) {
+        if (values[key] !== original[key]) changes[key] = values[key];
+      }
       const result = await onSave(changes);
       if (result) setError(result);
       else onClose();
-    } catch {
-      setError('Não foi possível guardar a identidade do grupo. Tenta novamente.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível guardar a identidade do grupo. Tenta novamente.');
     } finally {
       onPendingChange(false);
     }
@@ -118,7 +123,7 @@ function IdentityEditor({ group, onSave, onClose, pending, onPendingChange }: {
   );
 }
 
-function GroupIdentitySection({ group, actorId, onUpdate, onSaveIdentity }: IdentityProps) {
+function GroupIdentitySection({ group, actorId, onUpdate, onSaveIdentity, client }: IdentityProps) {
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const canEdit = Boolean(onUpdate || onSaveIdentity) && canManageGroup(group, actorId);
@@ -144,7 +149,7 @@ function GroupIdentitySection({ group, actorId, onUpdate, onSaveIdentity }: Iden
         )}
       </div>
       {editing && canEdit && (
-        <IdentityEditor group={group} onSave={saveIdentity} onClose={() => setEditing(false)} pending={pending} onPendingChange={setPending} />
+        <IdentityEditor group={group} client={client} onSave={saveIdentity} onClose={() => setEditing(false)} pending={pending} onPendingChange={setPending} />
       )}
       <div className="group-detail__media">
         <div className="group-detail__media-item">
@@ -154,7 +159,7 @@ function GroupIdentitySection({ group, actorId, onUpdate, onSaveIdentity }: Iden
         </div>
         <div className="group-detail__media-item">
           <h3><Music2 size={17} aria-hidden="true" /> Hino</h3>
-          {group.anthem ? <audio src={group.anthem} controls preload="none" aria-label={`Hino de ${group.name}`} />
+          {group.anthem ? <GroupAnthem key={group.anthem} source={group.anthem} name={group.name} client={client} />
             : <p className="group-detail__muted">O grupo ainda não tem hino.</p>}
         </div>
       </div>
@@ -231,7 +236,7 @@ function LeaveGroupAction({ group, onLeave }: { group: Group; onLeave: NonNullab
   );
 }
 
-export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup }: GroupDetailProps) {
+export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup, client }: GroupDetailProps) {
   const privateGroup = group.visibility === 'private';
   const VisibilityIcon = privateGroup ? LockKeyhole : Globe2;
   const nextEvent = joined && !children ? getGroupEvents(group).find((event) => event.date >= getLisbonDate()) : undefined;
@@ -270,7 +275,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
       {joined && !children && (
         <>
           {overviewActions}
-          <GroupIdentitySection key={`identity:${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} />
+          <GroupIdentitySection key={`identity:${group.id}:${actor.id}`} group={group} actorId={actor.id} onUpdate={onUpdate} onSaveIdentity={onSaveIdentity} client={client} />
 
           <div className="group-detail__grid">
             <GroupMembers group={group} actorId={actor.id} />

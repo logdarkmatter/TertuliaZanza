@@ -161,7 +161,7 @@ function DraftCard({ client, draft, reload, onActivated }: {
           <input value={link} readOnly onFocus={(event) => event.currentTarget.select()} />
         </label>
       )}
-      {editing && <CreateGroupDialog initialDraft={editing} onClose={() => setEditing(undefined)} onSubmit={saveDraft} />}
+      {editing && <CreateGroupDialog initialDraft={editing} client={client} onClose={() => setEditing(undefined)} onSubmit={saveDraft} />}
       {deleting && <GroupConfirmationDialog title="Apagar rascunho"
         description={`O rascunho «${draft.name}» será apagado e o link de nomeação deixa de funcionar.`}
         confirmLabel="Confirmar eliminação" pendingMessage="A apagar o rascunho…"

@@ -10,6 +10,7 @@ import { IdentityMediaFields, useIdentityMedia } from './IdentityMediaFields';
 import { constitutionTextLimit, decreeTextLimit, decreeTitleLimit } from './rules';
 import type { DecreeDraft } from './rules';
 import { RuleTextEditor } from './RuleTextEditor';
+import type { AccountClient } from './supabase';
 import './dialogs.css';
 import './rules.css';
 
@@ -131,9 +132,10 @@ type CreateDialogProps = {
   onSubmit: (input: GroupInput, invitePresident: boolean) => DialogResult;
   canInvitePresident?: boolean;
   initialDraft?: GroupInput;
+  client?: AccountClient;
 };
 
-export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initialDraft }: CreateDialogProps) {
+export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initialDraft, client }: CreateDialogProps) {
   const editing = initialDraft !== undefined;
   const [name, setName] = useState(initialDraft?.name ?? '');
   const [description, setDescription] = useState(initialDraft?.description ?? '');
@@ -147,7 +149,7 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
   const [decreeDrafts, setDecreeDrafts] = useState<(DecreeDraft & { id: number })[]>(() =>
     initialDraft?.initialDecrees?.map((decree, id) => ({ ...decree, id })) ?? []);
   const [initialConstitution, setInitialConstitution] = useState(initialDraft?.initialConstitution ?? '');
-  const identityEditor = useIdentityMedia(initialDraft);
+  const identityEditor = useIdentityMedia(initialDraft, client);
   const { error: formError, setError: setFormError, pending, runSubmission } = useDialogSubmission(
     editing ? 'Não foi possível guardar as alterações. Tenta novamente.' : 'Não foi possível criar o grupo. Tenta novamente.',
   );
@@ -223,16 +225,16 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
     if (!validation.check()) return;
 
     const offices = model === 'assembly' ? [] : officeDrafts[model].map((office) => office.name);
-    void runSubmission(() => onSubmit({
+    void runSubmission(() => identityEditor.prepareValues().then((identity) => onSubmit({
       name: name.trim(),
       description: description.trim(),
       visibility,
       model,
       offices,
-      ...identityEditor.values,
+      ...identity,
       initialDecrees: decreeDrafts.map(({ title, text }) => ({ title, text })),
       initialConstitution,
-    }, invitePresident));
+    }, invitePresident), (error) => error instanceof Error ? error.message : 'Não foi possível enviar o hino.'));
   }
 
   return (

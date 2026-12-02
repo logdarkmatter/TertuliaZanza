@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Flag, ImagePlus, Music, X } from 'lucide-react';
 import type { Group } from './domain';
+import { isMp4Anthem, uploadVideoAnthem, videoAnthemLimit } from './GroupAnthem';
+import type { AccountClient } from './supabase';
 import './dialogs.css';
 
 export type GroupIdentity = Pick<Group, 'photo' | 'flag' | 'anthem'>;
 type MediaKey = keyof GroupIdentity;
-type MediaFile = { name: string; bytes: number; dataUrl: string };
+type MediaFile = { name: string; bytes: number; source?: string; upload?: { id: string; file: File } };
 
 const mediaFields = [
   { key: 'photo', label: 'Fotografia', Icon: ImagePlus, accept: 'image/*' },
   { key: 'flag', label: 'Bandeira', Icon: Flag, accept: 'image/*' },
-  { key: 'anthem', label: 'Hino', Icon: Music, accept: 'audio/*,.mp3,.m4a,.ogg,.wav,.aac,.flac' },
+  { key: 'anthem', label: 'Hino', Icon: Music, accept: 'audio/*,video/mp4,.mp3,.m4a,.ogg,.wav,.aac,.flac,.mp4' },
 ] as const;
 const totalMediaLimit = 1_500_000;
 
@@ -23,22 +25,23 @@ function attachmentSize(dataUrl: string) {
 }
 
 function isSupportedMedia(key: MediaKey, file: File) {
-  if (key === 'anthem') return file.type.startsWith('audio/') || /\.(mp3|m4a|ogg|wav|aac|flac)$/i.test(file.name);
+  if (key === 'anthem') return isMp4Anthem(file) || file.type.startsWith('audio/') || /\.(mp3|m4a|ogg|wav|aac|flac)$/i.test(file.name);
   return file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(file.name);
 }
 
-export function useIdentityMedia(initial: GroupIdentity = {}) {
+export function useIdentityMedia(initial: GroupIdentity = {}, client?: AccountClient) {
   const [media, setMedia] = useState<Partial<Record<MediaKey, MediaFile>>>(() => {
     const files: Partial<Record<MediaKey, MediaFile>> = {};
     for (const { key } of mediaFields) {
       const source = initial[key];
-      if (source) files[key] = { name: 'Ficheiro atual', bytes: attachmentSize(source), dataUrl: source };
+      if (source) files[key] = { name: 'Ficheiro atual', bytes: attachmentSize(source), source };
     }
     return files;
   });
   const [reading, setReading] = useState<MediaKey | null>(null);
   const [error, setError] = useState('');
   const readerRef = useRef<FileReader | null>(null);
+  const uploaded = useRef<{ id: string; source: string } | null>(null);
 
   useEffect(() => () => {
     const reader = readerRef.current;
@@ -53,7 +56,19 @@ export function useIdentityMedia(initial: GroupIdentity = {}) {
 
     setError('');
     if (!file.size || !isSupportedMedia(key, file)) {
-      setError(key === 'anthem' ? 'Escolhe um ficheiro de áudio válido.' : 'Escolhe um ficheiro de imagem válido.');
+      setError(key === 'anthem' ? 'Escolhe um ficheiro de áudio ou um vídeo MP4.' : 'Escolhe um ficheiro de imagem válido.');
+      return;
+    }
+
+    const video = key === 'anthem' && isMp4Anthem(file);
+    if (video && client) {
+      if (file.size > videoAnthemLimit) {
+        setError('O vídeo MP4 pode ter até 25 MB.');
+        return;
+      }
+      setMedia((previous) => ({
+        ...previous, anthem: { name: file.name, bytes: 0, upload: { file, id: crypto.randomUUID() } },
+      }));
       return;
     }
 
@@ -78,11 +93,11 @@ export function useIdentityMedia(initial: GroupIdentity = {}) {
         setError('O ficheiro não abriu. Experimenta selecioná-lo de novo.');
         return;
       }
-      setMedia((previous) => ({ ...previous, [key]: { name: file.name, bytes: file.size, dataUrl } }));
+      setMedia((previous) => ({ ...previous, [key]: { name: file.name, bytes: file.size, source: dataUrl } }));
     };
 
     reader.onloadend = finish;
-    try { reader.readAsDataURL(file); } catch { finish(); }
+    try { reader.readAsDataURL(video ? new Blob([file], { type: 'video/mp4' }) : file); } catch { finish(); }
   }
 
   function removeFile(key: MediaKey) {
@@ -90,14 +105,23 @@ export function useIdentityMedia(initial: GroupIdentity = {}) {
     setError('');
   }
 
-  const values: GroupIdentity = { photo: media.photo?.dataUrl, flag: media.flag?.dataUrl, anthem: media.anthem?.dataUrl };
-  return { media, values, reading, error, readFile, removeFile };
+  const values: GroupIdentity = { photo: media.photo?.source, flag: media.flag?.source, anthem: media.anthem?.source };
+  const pendingAnthem = media.anthem?.upload;
+  async function prepareValues(): Promise<GroupIdentity> {
+    if (!pendingAnthem || !client) return values;
+    if (uploaded.current?.id !== pendingAnthem.id) {
+      const source = await uploadVideoAnthem(client, pendingAnthem.file, pendingAnthem.id);
+      uploaded.current = { id: pendingAnthem.id, source };
+    }
+    return { ...values, anthem: uploaded.current.source };
+  }
+  return { media, values, reading, error, readFile, removeFile, prepareValues, pendingAnthem, hosted: Boolean(client) };
 }
 
 export function IdentityMediaFields({ editor }: { editor: ReturnType<typeof useIdentityMedia> }) {
   return (
     <>
-      <p className="td-field__hint">Até 1,5 MB no total.</p>
+      <p className="td-field__hint">{editor.hosted ? 'MP4 até 25 MB. Imagens e áudio até 1,5 MB no total.' : 'Até 1,5 MB no total.'}</p>
       <div className="td-media__options">
         {mediaFields.map(({ key, label, Icon, accept }) => (
           <div className="td-media__item" key={key}>

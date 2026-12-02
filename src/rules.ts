@@ -22,7 +22,7 @@ type InitialRules = { initialDecrees?: DecreeDraft[]; initialConstitution?: stri
 
 export const decreeTitleLimit = 120;
 export const decreeTextLimit = 3000;
-export const constitutionTextLimit = 6000;
+export const constitutionTextLimit = 8000;
 
 function emptyRules(): GroupRules {
   return { decrees: [], constitution: [] };

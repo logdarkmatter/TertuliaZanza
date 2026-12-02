@@ -333,6 +333,7 @@
 .group-detail__media h3 svg { color: var(--accent, #24543a); }
 .group-detail__media img { display: block; width: auto; max-width: 100%; max-height: 10rem; object-fit: contain; border-radius: .35rem; }
 .group-detail__media audio { display: block; width: 100%; max-width: 25rem; }
+.group-detail__media video { display: block; width: 100%; max-height: 22rem; border-radius: .35rem; background: #101914; }
 
 .group-detail__identity-editor {
   display: grid;

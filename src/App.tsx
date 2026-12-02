@@ -921,7 +921,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
             <AdmissionApplicantView group={group} request={ownRequest} onRetry={() => setDialog('join')}
               onRefresh={account ? refresh : undefined} />
           ) : visibleGroup ? (
-            <GroupDetail group={visibleGroup} joined={joined} actor={actor}
+            <GroupDetail group={visibleGroup} joined={joined} actor={actor} client={account?.client}
               onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
               onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id) ? () => closeCurrentGroup(visibleGroup) : undefined}
               onLeaveGroup={joined && getGroupLeaderId(visibleGroup) !== actor.id ? () => leaveCurrentGroup(visibleGroup) : undefined}
@@ -954,7 +954,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           ))}
         </main>
       </div>
-      {dialog === 'create' && route.page !== 'join' && <CreateGroupDialog canInvitePresident={!!account} onClose={() => setDialog(null)} onSubmit={submitGroup} />}
+      {dialog === 'create' && route.page !== 'join' && <CreateGroupDialog client={account?.client} canInvitePresident={!!account} onClose={() => setDialog(null)} onSubmit={submitGroup} />}
       {(dialog === 'join' || route.page === 'join') && <JoinCodeDialog key={route.page === 'join' ? `invite:${route.code}` : 'manual-join'}
         initialCode={route.page === 'join' ? route.code : undefined} onClose={closeJoin} onSubmit={submitCode} isHosted={!!account} />}
       {toast && <div className={`toast${toast.error ? ' toast--error' : ''}`} role="status">{toast.error ? null : <Check size={17} />}{toast.text}</div>}
