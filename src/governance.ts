@@ -31,7 +31,7 @@ export type ElectionProposal = ElectionQuestion & {
   supporterIds: string[];
 };
 
-type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'delegation';
+type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'delegation' | 'handover';
 
 export type ExecutiveSnapshot = {
   id: string;
@@ -43,6 +43,7 @@ export type ExecutiveSnapshot = {
   startedAt?: string;
   endedAt: string;
   change: ExecutiveChange;
+  memberNames?: Record<string, string>;
 };
 
 export type GovernanceState = {
@@ -60,7 +61,7 @@ type ElectionDraft = (
 ) & { durationMinutes?: number };
 
 const electionStatuses: ElectionStatus[] = ['open', 'applied', 'rejected'];
-const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office', 'delegation'];
+const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office', 'delegation', 'handover'];
 const minuteInMilliseconds = 60 * 1_000;
 export const defaultElectionDurationInMinutes = 24 * 60;
 
@@ -294,7 +295,7 @@ export function voteInElection(group: Group, actorId: string, electionId: string
 }
 
 function startsNewMandate(change: ExecutiveChange): boolean {
-  return change === 'leadership-election' || change === 'model-election';
+  return change === 'leadership-election' || change === 'model-election' || change === 'handover';
 }
 
 function saveExecutiveChange(previous: Group, next: Group, change: ExecutiveChange, now: string): Group {
@@ -309,6 +310,7 @@ function saveExecutiveChange(previous: Group, next: Group, change: ExecutiveChan
     startedAt: previousData.executiveStartedAt,
     endedAt: now,
     change,
+    memberNames: change === 'handover' ? Object.fromEntries(previous.members.map(({ id, name }) => [id, name])) : undefined,
   };
   return {
     ...next,
@@ -319,6 +321,21 @@ function saveExecutiveChange(previous: Group, next: Group, change: ExecutiveChan
       history: [snapshot, ...previousData.history],
     },
   };
+}
+
+export function handoverExecutive(group: Group, actorId: string, successorId: string, now = new Date().toISOString()): Group {
+  if (group.archived || group.model === 'assembly' || !isGroupMember(group, actorId) || getGroupLeaderId(group) !== actorId) {
+    throw new Error('Só o titular em funções pode passar o cargo.');
+  }
+  if (successorId === actorId || !isGroupMember(group, successorId)) throw new Error('Escolhe outro membro do grupo.');
+
+  const roles = group.roles.map((role) => {
+    if (isLeadershipRole(role)) return { ...role, personId: successorId };
+    return role.personId === successorId ? { ...role, personId: undefined } : role;
+  });
+  return saveExecutiveChange(group, {
+    ...group, roles, governance: { ...getGovernanceState(group), delegateId: undefined },
+  }, 'handover', now);
 }
 
 function applyElectionResult(group: Group, election: Election, closedAt: string): Group {

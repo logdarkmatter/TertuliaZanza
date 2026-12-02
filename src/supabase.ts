@@ -4,6 +4,8 @@ import { getEmailError, normalizedEmail, prepareProfileDetails, profileInitials 
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput, Gender } from './accounts';
 import { incorrectCurrentPasswordMessage, validatePasswordStrength } from './passwords';
 import type { Group, GroupInput, Person, Role } from './domain';
+import type { EventInput, EventResponse, SharedCalendar } from './activity';
+import type { ExecutiveSnapshot } from './governance';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -41,6 +43,12 @@ type Database = {
       tz_edit_presidential_draft: { Args: { p_draft_id: string; p_token: string; p_input: GroupInput }; Returns: string };
       tz_delete_presidential_draft: { Args: { p_draft_id: string; p_token: string }; Returns: undefined };
       tz_leave_group: { Args: GroupIdentifier; Returns: undefined };
+      tz_handover_group: { Args: GroupIdentifier & { p_successor_id: string; p_expected_revision: number }; Returns: undefined };
+      tz_group_handover_history: { Args: GroupIdentifier; Returns: { startedAt: string; history: ExecutiveSnapshot[] } };
+      tz_shared_calendars: { Args: Record<never, never>; Returns: Record<string, SharedCalendar> };
+      tz_save_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_input: EventInput; p_create: boolean }; Returns: undefined };
+      tz_respond_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_response: EventResponse }; Returns: undefined };
+      tz_cancel_shared_event: { Args: GroupIdentifier & { p_event_id: string }; Returns: undefined };
       tz_join_group: { Args: { p_group_id?: string; p_code?: string }; Returns: SharedGroupJoin };
       tz_vote_on_admission: { Args: AdmissionIdentifier & { p_vote: 'yes' | 'no' }; Returns: unknown };
       tz_decide_admission: { Args: AdmissionIdentifier & { p_approved: boolean }; Returns: unknown };

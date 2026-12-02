@@ -1,5 +1,5 @@
 import { isAccountProfile, type StoredAccount } from './accounts';
-import { isGroupActivity, type GroupActivity } from './activity';
+import { isGroupActivity, type GroupActivity, type SharedCalendar } from './activity';
 import { approveDirectAdmission, getAdmissionProgress, isAdmissionRequest, requestAdmission, requiresAdmissionApproval, type AdmissionRequest } from './admissions';
 import { demoCurrentExecutiveStartedAt, demoExecutiveHistory, demoGroupStartedAt } from './demoExecutiveHistory';
 import { getGovernanceState, isGovernanceState, type GovernanceState } from './governance';
@@ -45,6 +45,7 @@ export type Group = {
   governance?: GovernanceState;
   rules?: GroupRules;
   activity?: GroupActivity;
+  sharedCalendar?: SharedCalendar;
   admissionRequests?: AdmissionRequest[];
 };
 

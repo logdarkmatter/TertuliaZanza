@@ -1,0 +1,114 @@
+import nodemailer from 'npm:nodemailer@10.6.2';
+
+type Reminder = {
+  address: string;
+  eventId: string;
+  groupId: string;
+  title: string;
+  groupName: string;
+  startsAt: string;
+  location: string;
+  messageId: string;
+};
+
+const dateFormat = new Intl.DateTimeFormat('pt-PT', {
+  dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Lisbon',
+});
+
+async function authorized(request: Request, secret: string): Promise<boolean> {
+  const header = request.headers.get('x-reminder-secret');
+  if (!header || header.length !== secret.length) return false;
+  const encoder = new TextEncoder();
+  const [presented, expected] = await Promise.all(
+    [header, secret].map((value) => crypto.subtle.digest('SHA-256', encoder.encode(value))),
+  );
+  const expectedBytes = new Uint8Array(expected);
+  return new Uint8Array(presented).reduce((difference, byte, index) => difference | (byte ^ expectedBytes[index]), 0) === 0;
+}
+
+Deno.serve(async (request) => {
+  if (request.method !== 'POST') return new Response(null, { status: 405 });
+  const secret = Deno.env.get('EVENT_REMINDER_SECRET');
+  if (!secret || secret.length < 32 || !await authorized(request, secret)) return new Response(null, { status: 401 });
+
+  const projectUrl = Deno.env.get('SUPABASE_URL');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const sender = Deno.env.get('EVENT_SMTP_USER');
+  const password = Deno.env.get('EVENT_SMTP_PASSWORD');
+  const appUrl = Deno.env.get('EVENT_APP_URL');
+  if (!projectUrl || !serviceKey || !sender || !password || !appUrl) {
+    return Response.json({ error: 'Reminder configuration is incomplete.' }, { status: 503 });
+  }
+  const app = new URL(appUrl);
+  if (app.protocol !== 'https:' || app.username || app.password) {
+    return Response.json({ error: 'EVENT_APP_URL must be an HTTPS URL.' }, { status: 503 });
+  }
+
+  const transport = nodemailer.createTransport({
+    host: 'smtp.gmail.com', port: 465, secure: true,
+    auth: { user: sender, pass: password },
+    connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000,
+    disableFileAccess: true, disableUrlAccess: true,
+  });
+  const input = await request.json().catch(() => null);
+  if (input?.checkSmtp === true) {
+    try {
+      await transport.verify();
+      return Response.json({ smtpReady: true });
+    } catch {
+      return Response.json({ smtpReady: false }, { status: 502 });
+    }
+  }
+
+  async function rpc<T>(name: string, arguments_: Record<string, string> = {}): Promise<T> {
+    const response = await fetch(new URL(`/rest/v1/rpc/${name}`, projectUrl), {
+      method: 'POST',
+      headers: { apikey: serviceKey!, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(arguments_),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('Reminder database operation failed.');
+    const body = await response.text();
+    return (body ? JSON.parse(body) : undefined) as T;
+  }
+
+  async function deliver(claimId: string) {
+    const payload = await rpc<Reminder | null>('tz_load_event_reminder', { p_claim_id: claimId });
+    if (!payload) return false;
+    const url = new URL(app);
+    url.hash = `/groups/${encodeURIComponent(payload.groupId)}/agenda/${encodeURIComponent(payload.eventId)}`;
+    const text = [
+      `Confirmaste presença em «${payload.title}», do grupo «${payload.groupName}».`,
+      dateFormat.format(new Date(payload.startsAt)),
+      payload.location,
+      `Ver evento e alterar resposta: ${url.href}`,
+    ].filter(Boolean).join('\n\n');
+    await transport.sendMail({
+      from: { name: 'Tertúlia Zanza', address: sender! },
+      to: { name: '', address: payload.address },
+      messageId: `<${payload.messageId}@${app.hostname}>`,
+      subject: `Lembrete: ${payload.title}`,
+      text,
+    });
+    await rpc('tz_complete_event_reminder', { p_claim_id: claimId });
+    return true;
+  }
+
+  try {
+    const claims = await rpc<string[]>('tz_claim_event_reminders');
+    let sent = 0;
+    let failed = 0;
+    for (let offset = 0; offset < claims.length; offset += 3) {
+      const results = await Promise.allSettled(claims.slice(offset, offset + 3).map(deliver));
+      for (const result of results) {
+        if (result.status === 'rejected') failed += 1;
+        else if (result.value) sent += 1;
+      }
+    }
+    return Response.json({ claimed: claims.length, sent, failed }, { status: failed ? 502 : 200 });
+  } catch {
+    return Response.json({ error: 'Reminder queue is unavailable.' }, { status: 503 });
+  } finally {
+    transport.close();
+  }
+});

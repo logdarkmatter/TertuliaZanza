@@ -24,6 +24,8 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    4. [20261201004000_add_profile_avatars.sql](supabase/migrations/20261201004000_add_profile_avatars.sql) creates the private avatar bucket and allows each authenticated account to manage its own avatar.
    5. [20261202000000_add_first_president_nominations.sql](supabase/migrations/20261202000000_add_first_president_nominations.sql) adds presidential drafts, invitation acceptance, and activation by the creator.
    6. [20261202001000_manage_drafts_and_leave_groups.sql](supabase/migrations/20261202001000_manage_drafts_and_leave_groups.sql) adds creator-only draft editing and deletion and lets members leave groups.
+   7. [20261202002000_add_handover_and_shared_events.sql](supabase/migrations/20261202002000_add_handover_and_shared_events.sql) adds leadership handovers, shared calendars, and RSVPs.
+   8. [20261202003000_queue_event_reminder_emails.sql](supabase/migrations/20261202003000_queue_event_reminder_emails.sql) prepares email deliveries for eligible event attendees.
 
    ```sh
    supabase login
@@ -55,6 +57,20 @@ After configuring custom SMTP, add `https://your-app.vercel.app/?auth=recovery` 
 
 New passwords in the app require at least eight characters with uppercase and lowercase letters, two digits, and a symbol. These checks apply to registration, password changes, and recovery. The requirements are shown while typing.
 
+### Configure Gmail for account emails
+
+1. In **Authentication → Emails → SMTP Settings**, enable custom SMTP. Set the sender email and SMTP username to the full Gmail address, the sender name to `Tertúlia Zanza`, the host to `smtp.gmail.com`, the port to `465`, and the SMTP password to the Google app password. Enter credentials directly in the dashboard. [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Google SMTP in Supabase](https://supabase.com/kb/troubleshooting/using-google-smtp-with-supabase-custom-smtp-ZZzU4Y)
+2. Set **Site URL** to the public app. Allow both `/?auth=confirm` and `/?auth=recovery` on that origin in **Redirect URLs**. Enable **Confirm email** for the Email provider. For the hosted TZ project, the origin is `https://tertulia-zanza.vercel.app`. [Supabase Auth redirects](https://supabase.com/docs/guides/auth/redirect-urls)
+3. Set `VITE_PASSWORD_RECOVERY_ENABLED=true` for the Vercel Production environment and deploy again. Verify delivery by registering a fresh account and using **Esqueci-me da palavra-passe** on a test account. Existing pilot accounts already marked as confirmed keep that status. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
+
+### Enable event reminder emails
+
+1. Apply the shared calendar and reminder queue migrations above. The app can show reminder notifications once those migrations and the frontend release are live.
+2. In **Edge Functions → Secrets**, set `EVENT_SMTP_USER` to the Gmail address, `EVENT_SMTP_PASSWORD` to its app password, `EVENT_APP_URL` to the public app URL, and `EVENT_REMINDER_SECRET` to a password-manager-generated random value of at least 32 characters. Keep this value separate from the Gmail password. [Edge Function secrets](https://supabase.com/docs/guides/functions/secrets)
+3. In **Edge Functions**, deploy a function named `send-event-reminders` using [the function source](supabase/functions/send-event-reminders/index.ts). Set **Verify JWT** off for this function. The function checks the secret in the `x-reminder-secret` header before it touches the queue. With the CLI, use `supabase functions deploy send-event-reminders --project-ref <project-ref> --no-verify-jwt`. [Dashboard deployment](https://supabase.com/docs/guides/functions/quickstart-dashboard) · [Function configuration](https://supabase.com/docs/guides/functions/function-configuration)
+4. In **Vault**, add `event_reminder_project_url` with the Supabase Project URL and `event_reminder_secret` with the same random value as `EVENT_REMINDER_SECRET`. Run the [Cron setup SQL](supabase/enable_event_reminder_cron.sql) in the SQL Editor. The `tz-event-reminders` job checks for due reminders every five minutes. Review the function invocation status in the dashboard. [Supabase scheduled functions](https://supabase.com/docs/guides/functions/schedule-functions)
+5. To check SMTP without sending a message, invoke the function from the dashboard with a POST body of `{"checkSmtp":true}` and the private `x-reminder-secret` header. Expect `{"smtpReady":true}`. Then create a private test event within the next 24 hours and answer **Sim** with a test account that can receive mail. Confirm the notification and check the inbox after the next job run.
+
 ### Deploy to Vercel
 
 1. In Vercel, create a **New Project**, connect GitHub, and choose **Import** for the existing repository. Select the **Vite** preset, use the repository root, and set `npm run build` as the build command and `dist` as the output directory. [Import a Git repository](https://vercel.com/docs/git#deploying-a-git-repository) · [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)
@@ -79,7 +95,9 @@ New passwords in the app require at least eight characters with uppercase and lo
 - Signed-in accounts can find public groups in **Descobrir** and join directly from their public group page or with a valid invitation code. The app uses the group ID when joining from discovery. Private groups require a valid code. Entry is immediate in private Anarchy groups.
 - Private presidential groups and republics with a king create an admission request. Current members vote in **Convites**. A threshold of 51% of current members, rounded up, applies. Votes against at that threshold reject the request. Votes in favor at that threshold put it before the current president or king for a final decision. Applicants can follow their own requests in **Os meus pedidos de entrada**.
 - Group identity, membership, the current executive, and presidential delegation are shared. Authorized group managers can update the group's photograph, flag, and anthem, or archive it. Platform administrators can archive and reactivate groups and manage the executive where the model has one.
-- The initial decrees and constitution entered during group creation are shared with members. Later rule versions, events and their discussions, and gossip are stored in the signed-in account's browser. Hosted elections and shared executive history are planned. Groups from earlier browser-only versions stay in their original browser storage. Create a new group in Supabase to share it with other accounts.
+- The sitting president or king can pass the role to another current member in **Executivo**. The outgoing officer stays a member and can then leave. The previous government is recorded in **Histórico**.
+- Newly created events and their RSVPs are shared. Members who respond **Sim** receive an in-app reminder from 24 hours before the event. Email is sent by the scheduled reminder function when configured. If no time is entered, the reminder uses 09:00 in Lisbon as the event start. Older events, event discussions, later rule versions, and gossip stay in the account's browser. Hosted elections are planned.
+- The initial decrees and constitution entered during group creation are shared with members. Groups from earlier browser-only versions stay in their original browser storage. Create a new group in Supabase to share it with other accounts.
 
 ### Assign a platform administrator
 

@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { History, Landmark, Network, Plus, Users } from 'lucide-react';
 import { canEditExecutive, formatModel, getGroupLeaderId, governance, isGroupMember, isPlatformAdmin } from './domain';
 import type { Group, GroupFeatureProps, Model, Role } from './domain';
-import { addOffice, appointOffice, delegateExecutive, getGovernanceState, isLeadershipRole } from './governance';
+import { addOffice, appointOffice, delegateExecutive, getGovernanceState, handoverExecutive, isLeadershipRole } from './governance';
 import type { ExecutiveSnapshot } from './governance';
+import { GroupConfirmationDialog } from './GroupDialogs';
+import type { AccountClient } from './supabase';
 import './executive.css';
 
 type ExecutivePanelProps = GroupFeatureProps & {
@@ -13,6 +15,8 @@ type ExecutivePanelProps = GroupFeatureProps & {
   historyHref: string;
   administrator?: boolean;
   onSaveExecutive?: (group: Group, success?: string) => Promise<string | undefined>;
+  onHandover?: (successorId: string) => Promise<string | undefined>;
+  client?: AccountClient;
 };
 
 type OfficeBranch = { role: Role; index: number; children: OfficeBranch[] };
@@ -27,6 +31,7 @@ const historyLabels: Record<ExecutiveSnapshot['change'], string> = {
   appointment: 'Alteração de titular',
   'new-office': 'Criação de cargo',
   delegation: 'Alteração da delegação',
+  handover: 'Passagem do cargo',
 };
 
 function displayDate(value: string) {
@@ -108,8 +113,8 @@ function managementLabel(group: Group) {
   return group.model === 'presidential' ? 'ministério' : 'lugar de conselheiro';
 }
 
-function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive }: GroupFeatureProps &
-  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive'>) {
+function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExecutive, onHandover }: GroupFeatureProps &
+  Pick<ExecutivePanelProps, 'administrator' | 'onSaveExecutive' | 'onHandover'>) {
   const { delegateId, executiveStartedAt } = getGovernanceState(group);
   const canEdit = canEditExecutive(group, actor.id, administrator);
   const isPresidential = group.model === 'presidential';
@@ -120,6 +125,11 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
   const [delegate, setDelegate] = useState<string>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [successorId, setSuccessorId] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const otherMembers = group.members.filter((member) => member.id !== actor.id);
+  const successor = otherMembers.find((member) => member.id === successorId);
+  const handoverTitle = isPresidential ? 'Passar a presidência' : 'Passar o cargo de rei';
   const delegateValue = delegate ?? delegateId ?? '';
   const offices = group.roles.map((role, index) => ({ role, index })).filter(({ role }) => !isLeadershipRole(role));
   const parentOptions = offices.filter(({ role }) => role.id);
@@ -215,6 +225,30 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
               <button type="submit" className="button button--quiet" disabled={pending || delegateValue === (delegateId ?? '')}>Guardar delegação</button>
             </form>
           )}
+          {leaderId === actor.id && (
+            <section className="tz-executive__form tz-executive__form--delegate" aria-label="Passagem do cargo">
+              {otherMembers.length ? (
+                <>
+                  <label className="tz-executive__field">
+                    <span>Novo titular</span>
+                    <select value={successor ? successorId : ''} aria-label="Novo titular" disabled={pending} onChange={(event) => setSuccessorId(event.target.value)}>
+                      <option value="">Escolhe um membro</option>
+                      {otherMembers.map((member) => <option value={member.id} key={member.id}>{member.name}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" className="button button--quiet" disabled={pending || !successor} onClick={() => setConfirming(true)}>
+                    {handoverTitle}
+                  </button>
+                </>
+              ) : <p className="tz-executive__muted">É preciso outro membro para passar o cargo.</p>}
+              {confirming && successor && <GroupConfirmationDialog title={handoverTitle}
+                description={`${successor.name} vai assumir o cargo. Continuas no grupo como membro e podes sair pela Visão geral.`}
+                confirmLabel="Confirmar passagem do cargo" pendingMessage="A passar o cargo…"
+                failureMessage="Não foi possível passar o cargo. Tenta novamente." icon={<Landmark size={22} />}
+                onClose={() => setConfirming(false)}
+                onConfirm={() => onHandover ? onHandover(successor.id) : onUpdate((current) => handoverExecutive(current, actor.id, successor.id), 'Cargo passado.')} />}
+            </section>
+          )}
           {error && <p className="tz-executive__error" role="alert">{error}</p>}
         </section>
       )}
@@ -237,7 +271,11 @@ function GovernmentRecord({ group, snapshots }: { group: Group; snapshots: Execu
   const [last, ...earlier] = snapshots;
   const first = snapshots.at(-1)!;
   const leader = last.roles.find(isLeadershipRole);
-  const title = last.model === 'assembly' ? 'Assembleia do grupo' : leader?.personId ? `Governo de ${memberName(group, leader.personId)}` : 'Governo anterior';
+  const historicalGroup = last.memberNames ? {
+    ...group,
+    members: Object.entries(last.memberNames).map(([id, name]) => ({ id, name, initials: name.slice(0, 1), color: '#d7e3ca' })),
+  } : group;
+  const title = last.model === 'assembly' ? 'Assembleia do grupo' : leader?.personId ? `Governo de ${memberName(historicalGroup, leader.personId)}` : 'Governo anterior';
 
   return (
     <article className="tz-executive__card">
@@ -251,8 +289,8 @@ function GovernmentRecord({ group, snapshots }: { group: Group; snapshots: Execu
           <span className="tz-executive__model">{formatModel(last.model)}</span>
         </div>
       </div>
-      <Organogram group={group} model={last.model} roles={last.roles} label={`Organograma do ${title.toLocaleLowerCase('pt-PT')}`} />
-      {last.delegateId && <p className="tz-executive__delegate">Gestão delegada a <strong>{memberName(group, last.delegateId)}</strong>.</p>}
+      <Organogram group={historicalGroup} model={last.model} roles={last.roles} label={`Organograma do ${title.toLocaleLowerCase('pt-PT')}`} />
+      {last.delegateId && <p className="tz-executive__delegate">Gestão delegada a <strong>{memberName(historicalGroup, last.delegateId)}</strong>.</p>}
       {earlier.length > 0 && (
         <details className="tz-executive__versions">
           <summary>Composições anteriores</summary>
@@ -291,9 +329,26 @@ function ExecutiveHistory({ group }: { group: Group }) {
   );
 }
 
-export function ExecutivePanel({ section, managementHref, historyHref, ...props }: ExecutivePanelProps) {
+export function ExecutivePanel({ section, managementHref, historyHref, client, ...props }: ExecutivePanelProps) {
   const { group, actor, administrator = isPlatformAdmin(actor.id) } = props;
+  const [history, setHistory] = useState<{ startedAt: string; history: ExecutiveSnapshot[] }>();
+  const [historyError, setHistoryError] = useState(false);
+  const groupId = group.id;
+  const revision = group.executiveRevision;
+  useEffect(() => {
+    if (!client) return;
+    const request = new AbortController();
+    void client.rpc('tz_group_handover_history', { p_group_id: groupId }).abortSignal(request.signal).then(({ data, error }) => {
+      if (request.signal.aborted) return;
+      setHistory(data ?? undefined);
+      setHistoryError(Boolean(error));
+    });
+    return () => request.abort();
+  }, [client, groupId, revision]);
   if (!isGroupMember(group, actor.id) && !administrator) return null;
+  const currentGroup = history ? {
+    ...group, governance: { ...getGovernanceState(group), executiveStartedAt: history.startedAt, history: history.history },
+  } : group;
 
   return (
     <section className="tz-executive" aria-labelledby="tz-executive-title">
@@ -305,7 +360,10 @@ export function ExecutivePanel({ section, managementHref, historyHref, ...props 
         <a href={managementHref} aria-current={section === 'management' ? 'page' : undefined}>Gestão do executivo</a>
         <a href={historyHref} aria-current={section === 'history' ? 'page' : undefined}>Histórico</a>
       </nav>
-      {section === 'history' ? <ExecutiveHistory group={group} /> : <ExecutiveManagement key={`${group.id}:${group.model}:${actor.id}`} {...props} />}
+      {section === 'history'
+        ? historyError ? <p className="tz-executive__error" role="alert">Não foi possível carregar o histórico.</p>
+          : client && !history ? <p role="status">A carregar o histórico…</p> : <ExecutiveHistory group={currentGroup} />
+        : <ExecutiveManagement key={`${group.id}:${group.model}:${actor.id}`} {...props} group={currentGroup} />}
     </section>
   );
 }

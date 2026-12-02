@@ -6,7 +6,7 @@ const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const lisbonDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' });
 const legacyEventId = 'initial-event';
 
-type EventInput = {
+export type EventInput = {
   title: string;
   date: string;
   time: string;
@@ -31,7 +31,7 @@ export type EventPost = {
   editedAt?: string;
 };
 
-type NotificationKind = 'created' | 'updated' | 'cancelled';
+type NotificationKind = 'created' | 'updated' | 'cancelled' | 'reminder';
 
 type ActivityNotification = {
   id: string;
@@ -54,6 +54,7 @@ export type GroupActivity = {
   gossip?: GossipPost[];
   gossipQuota?: GossipQuota[];
 };
+export type SharedCalendar = Pick<GroupActivity, 'events' | 'notifications'>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -128,10 +129,14 @@ export function getEventAgendaPeriod(event: GroupEvent, today = getLisbonDate())
   return event.cancelled || event.date < today ? 'past' : 'upcoming';
 }
 
-export function getGroupEventHistory(group: Group): GroupEvent[] {
+function getLocalEvents(group: Group): GroupEvent[] {
   const legacy = group.event;
-  const events = group.activity?.events ?? (legacy ? [{ ...legacy, id: legacyEventId, time: '', description: '', cancelled: false }] : []);
-  return [...events].sort((first, second) => `${first.date}T${first.time}`.localeCompare(`${second.date}T${second.time}`));
+  return group.activity?.events ?? (legacy ? [{ ...legacy, id: legacyEventId, time: '', description: '', cancelled: false }] : []);
+}
+
+export function getGroupEventHistory(group: Group): GroupEvent[] {
+  return [...getLocalEvents(group), ...(group.sharedCalendar?.events ?? [])]
+    .sort((first, second) => `${first.date}T${first.time}`.localeCompare(`${second.date}T${second.time}`));
 }
 
 export function getGroupEvents(group: Group): GroupEvent[] {
@@ -208,7 +213,7 @@ export function respondToEvent(group: Group, actorId: string, eventId: string, r
   if (group.archived || !isGroupMember(group, actorId)) throw new Error('Só os membros podem responder ao evento.');
   if (!isEventResponse(response)) throw new Error('Escolhe Sim, Não ou Talvez.');
 
-  const events = getGroupEventHistory(group);
+  const events = getLocalEvents(group);
   const event = events.find((candidate) => candidate.id === eventId);
   if (!event) throw new Error('O evento já não está disponível.');
   if (event.cancelled) throw new Error('O evento foi cancelado.');
@@ -260,7 +265,7 @@ export function saveEvent(group: Group, actorId: string, input: EventInput, even
   const location = input.location.trim();
   const description = input.description.trim();
 
-  const events = getGroupEventHistory(group);
+  const events = getLocalEvents(group);
   const previous = eventId ? events.find((event) => event.id === eventId) : undefined;
   if (eventId && (!previous || previous.cancelled)) throw new Error('Este evento já não pode ser alterado.');
   const event = { id: eventId ?? crypto.randomUUID(), title, date: input.date, time: input.time, location, description, cancelled: false, responses: previous?.responses };
@@ -272,7 +277,7 @@ export function saveEvent(group: Group, actorId: string, input: EventInput, even
 
 export function cancelEvent(group: Group, actorId: string, eventId: string): Group {
   if (!canManageGroup(group, actorId)) throw new Error('Só quem gere o grupo pode alterar a agenda.');
-  const events = getGroupEventHistory(group);
+  const events = getLocalEvents(group);
   const previous = events.find((event) => event.id === eventId);
   if (!previous) throw new Error('O evento já não está disponível.');
   if (previous.cancelled) return group;
@@ -283,7 +288,8 @@ export function cancelEvent(group: Group, actorId: string, eventId: string): Gro
 export function getNotifications(groups: Group[], actorId: string): GroupNotification[] {
   return groups.flatMap((group) => {
     if (!isGroupMember(group, actorId)) return [];
-    const notifications = (group.activity?.notifications ?? []).filter((entry) => entry.recipientIds.includes(actorId));
+    const notifications = [...(group.activity?.notifications ?? []), ...(group.sharedCalendar?.notifications ?? [])]
+      .filter((entry) => entry.recipientIds.includes(actorId));
     const legacyEvents = notifications.some((entry) => !entry.eventId) ? getGroupEventHistory(group) : [];
     return notifications.map((notification) => {
       const matches = notification.eventId ? [] : legacyEvents.filter((event) => event.title === notification.eventTitle);

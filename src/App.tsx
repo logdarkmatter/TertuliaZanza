@@ -32,8 +32,10 @@ import {
 import type { Group, GroupFeatureProps, GroupInput, GroupJoinResult, Person, State } from './domain';
 import { getAccessDestination, getShareUrl } from './share';
 import { readBrowserGroupFeatures, saveBrowserGroupFeatures, useSharedGroups } from './sharedGroups';
+import { useSharedCalendars } from './sharedCalendars';
+import type { HostedCalendarActions } from './sharedCalendars';
 import { accountConfiguration } from './supabase';
-import type { SharedGroupJoin } from './supabase';
+import type { AccountClient, SharedGroupJoin } from './supabase';
 import { AccountStatus, SupabaseAccess } from './SupabaseAccess';
 import type { SignedInAccount } from './SupabaseAccess';
 import { useAccountTheme } from './theme';
@@ -400,9 +402,12 @@ function GroupTabs({ group, section, isHosted }: { group: Group; section: GroupS
   );
 }
 
-function GroupSectionPanel({ section, eventId, invitation, admission, saveExecutive, administrator, isHosted, ...props }: GroupFeatureProps & {
+function GroupSectionPanel({ section, eventId, invitation, admission, saveExecutive, handover, client, sharedCalendar, administrator, isHosted, ...props }: GroupFeatureProps & {
   section: GroupSection; eventId?: string; invitation?: ReactNode; admission?: HostedAdmission;
   saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
+  handover?: (successorId: string) => Promise<string | undefined>;
+  client?: AccountClient;
+  sharedCalendar?: HostedCalendarActions;
 }) {
   const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
   switch (section) {
@@ -415,9 +420,11 @@ function GroupSectionPanel({ section, eventId, invitation, admission, saveExecut
       return isHosted ? <p className="group-detail__muted">As eleições partilhadas serão ligadas numa próxima etapa.</p> : <ElectionsPanel {...props} />;
     case 'executive':
     case 'executive-history':
-      return <ExecutivePanel {...props} administrator={administrator} onSaveExecutive={saveExecutive} section={section === 'executive' ? 'management' : 'history'}
+      return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover}
+        section={section === 'executive' ? 'management' : 'history'}
         managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')} />;
     case 'agenda':
+      return <GroupActivityPanel {...props} section={section} eventId={eventId} sharedCalendar={sharedCalendar} />;
     case 'gossip':
       return <>{localNotice}<GroupActivityPanel {...props} section={section} eventId={eventId} /></>;
     default:
@@ -427,6 +434,7 @@ function GroupSectionPanel({ section, eventId, invitation, admission, saveExecut
 
 function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const { workspace, loadError, refresh } = useSharedGroups(account?.client);
+  const { calendars, calendarError, refreshCalendars } = useSharedCalendars(account?.client);
   const featureStorageKey = account ? `${account.storageKey}:features` : undefined;
   const [browserFeatures, setBrowserFeatures] = useState(() => readBrowserGroupFeatures(featureStorageKey));
   const [demoState, setState] = useState(() => account ? { groups: [] } : loadState());
@@ -504,8 +512,8 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
 
   const state: State = account ? { groups: (workspace?.groups ?? []).map((group) => {
     const local = browserFeatures[group.id];
-    if (!local || group.archived || !isGroupMember(group, account.profile.id)) return group;
-    return { ...group, activity: local.activity ?? group.activity, rules: local.rules ?? group.rules };
+    if (group.archived || !isGroupMember(group, account.profile.id)) return group;
+    return { ...group, activity: local?.activity ?? group.activity, rules: local?.rules ?? group.rules, sharedCalendar: calendars[group.id] };
   }) } : demoState;
   const people = account ? workspace?.people ?? [] : getDemoPeople(demoState);
   const activeActor: Person | undefined = account
@@ -668,7 +676,10 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           throw new Error('O perfil atual não tem acesso a esta ação.');
         }
         const local = readBrowserGroupFeatures(featureStorageKey)[id];
-        const entry = { ...sharedGroup, activity: local?.activity ?? sharedGroup.activity, rules: local?.rules ?? sharedGroup.rules };
+        const entry = {
+          ...sharedGroup, activity: local?.activity ?? sharedGroup.activity, rules: local?.rules ?? sharedGroup.rules,
+          sharedCalendar: calendars[id],
+        };
         const updated = update(entry);
         const stored = saveBrowserGroupFeatures(featureStorageKey, sharedGroup, {
           activity: updated.activity !== entry.activity ? updated.activity : local?.activity,
@@ -728,7 +739,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     try {
       const { data, error } = await action;
       if (error || !data) return sharedWriteError(error, fallback);
-      await refresh();
+      await Promise.all([refresh(), refreshCalendars()]);
       finishGroupChange(data.groupId, data.status === 'requested' ? 'Pedido de entrada registado.' : message);
     } catch {
       return fallback;
@@ -745,6 +756,27 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     } catch {
       return fallback;
     }
+  }
+
+  function sharedCalendarActions(groupId: string): HostedCalendarActions | undefined {
+    if (!account) return undefined;
+    const { client } = account;
+    async function apply(action: SharedWrite, success: string) {
+      const { error } = await action;
+      if (error) return sharedWriteError(error, 'Não foi possível guardar a alteração da agenda.');
+      await refreshCalendars();
+      setToast({ text: success });
+    }
+    return {
+      unavailable: calendarError,
+      onSave: (event, id, create) => apply(client.rpc('tz_save_shared_event', {
+        p_group_id: groupId, p_event_id: id, p_input: event, p_create: create,
+      }), create ? 'Evento criado.' : 'Evento atualizado.'),
+      onRespond: (id, response) => apply(client.rpc('tz_respond_shared_event', {
+        p_group_id: groupId, p_event_id: id, p_response: response,
+      }), 'Resposta guardada.'),
+      onCancel: (id) => apply(client.rpc('tz_cancel_shared_event', { p_group_id: groupId, p_event_id: id }), 'Evento cancelado.'),
+    };
   }
 
   function setSharedGroupArchived(group: Group, archived: boolean, message: string) {
@@ -876,10 +908,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           {route.page === 'drafts' && !account && <a className="button button--quiet" href="#/">Voltar aos grupos</a>}
           {route.page === 'presidency' && <PresidentialInvitation key={route.token} client={account?.client} token={route.token} />}
           {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
-          {route.page === 'agenda' && <>
-            {account && <p className="group-detail__muted">Os eventos ficam neste navegador.</p>}
-            <AccountAgenda groups={groups} />
-          </>}
+          {route.page === 'agenda' && <AccountAgenda groups={groups} />}
           {route.page === 'profile' && <AccountProfilePage key={actor.id} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
             hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
             onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut} />}
@@ -907,6 +936,10 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
                 <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
                   eventId={route.eventId} group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
                   administrator={administrator} isHosted={!!account} saveExecutive={account ? saveSharedExecutive : undefined}
+                  client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)}
+                  handover={account ? (successorId) => updateSharedGroup(account.client.rpc('tz_handover_group', {
+                    p_group_id: visibleGroup.id, p_successor_id: successorId, p_expected_revision: visibleGroup.executiveRevision ?? 0,
+                  }), 'Cargo passado. Já podes sair pela Visão geral.') : undefined}
                   invitation={joined && route.section === 'admissions' ? (
                     <GroupInviteCard group={visibleGroup} onCopy={copyCode} onCopyInviteLink={copyInviteLink}
                       inviteLinkFallback={inviteFallback && inviteFallback.code === visibleGroup.code ? inviteFallback.url : undefined} />
