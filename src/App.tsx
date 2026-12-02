@@ -100,7 +100,7 @@ const groupSections = [
 ] as const;
 type GroupSection = (typeof groupSections)[number]['id'] | 'executive-history' | 'executive-council' | 'members-expulsions';
 const communicationsLabels: Record<Group['model'], string> = {
-  presidential: 'Comunicações do Estado',
+  presidential: 'Comunicados de Estado',
   monarchy: 'Comunicados da Coroa',
   assembly: 'Comunicados da Assembleia',
 };

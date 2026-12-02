@@ -17,6 +17,7 @@ import type { HostedCalendarActions } from './sharedCalendars';
 import { useSharedSocial } from './sharedSocial';
 import type { SharedSocialActions } from './sharedSocial';
 import type { AccountClient } from './supabase';
+import { reopenCommunicationEvent } from './officialContent';
 import { getDemoOfficialNotifications, getOfficialNotificationLink, isAdmissionActionNotice, useOfficialNotifications } from './officialNotifications';
 import { PersonAvatar } from './ProfileAvatar';
 import './activity.css';
@@ -663,6 +664,10 @@ function ProfileNotifications({ groups, actor, client }: { groups: Group[]; acto
                     markRead([notification.id]);
                     if (menu.current) menu.current.open = false;
                     if (notification.href === window.location.hash) {
+                      if (notification.kind === 'communication') {
+                        window.dispatchEvent(new Event(reopenCommunicationEvent));
+                        return;
+                      }
                       const prefix = notification.kind.startsWith('admission-') ? 'admission-'
                         : notification.kind.startsWith('nickname-') ? 'government-'
                         : notification.kind === 'decree' || notification.kind === 'proposal' ? 'official-content-' : undefined;

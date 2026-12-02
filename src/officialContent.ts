@@ -4,6 +4,7 @@ import { normalizeDecree, publishDecree, reviseDecree } from './rules';
 import type { Decree, DecreeDraft } from './rules';
 
 type AuthoredContent = DecreeDraft & { id: string; authorId: string; authorName: string };
+export const reopenCommunicationEvent = 'tz:reopen-communication';
 export type DecreeProposal = AuthoredContent & {
   submittedAt: string;
   status: 'pending' | 'approved' | 'rejected';

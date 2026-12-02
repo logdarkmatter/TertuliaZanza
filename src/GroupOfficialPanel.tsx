@@ -1,83 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { Megaphone, Plus } from 'lucide-react';
 import { canManageGroup, canManageGroupOperations } from './domain';
 import type { GroupFeatureProps } from './domain';
+import { GroupCommunications } from './GroupCommunications';
 import { DecreesSection } from './GroupRulesPanel';
 import type { DecreeView } from './GroupRulesPanel';
 import { decideDecree, getOfficialContent, publishCommunication, submitDecree } from './officialContent';
-import type { DecreeSubmission, OfficialContent, StateCommunication } from './officialContent';
-import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
-import { decreeTextLimit, decreeTitleLimit } from './rules';
+import type { DecreeSubmission, OfficialContent } from './officialContent';
 import type { Decree, DecreeDraft } from './rules';
 import type { AccountClient } from './supabase';
-
-const publicationDate = new Intl.DateTimeFormat('pt-PT', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
-});
-
-function Communications({ canPublish, label, messages, onPublish }: {
-  canPublish: boolean;
-  label: string;
-  messages: StateCommunication[];
-  onPublish: (draft: DecreeDraft) => Promise<string | undefined>;
-}) {
-  const [draft, setDraft] = useState<DecreeDraft>();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!draft || pending) return;
-    setPending(true);
-    setError('');
-    const failure = await onPublish(draft);
-    setPending(false);
-    if (failure) setError(failure);
-    else setDraft(undefined);
-  }
-
-  return (
-    <section className="rules-section" aria-labelledby="communications-heading">
-      <header className="rules-section__heading">
-        <h2 id="communications-heading"><Megaphone size={23} aria-hidden="true" /> {label}</h2>
-        {canPublish && !draft && (
-          <button type="button" className="button button--primary" onClick={() => setDraft({ title: '', text: '' })}>
-            <Plus size={18} aria-hidden="true" /> Novo comunicado
-          </button>
-        )}
-      </header>
-      {canPublish && draft && (
-        <form className="rules-card rules-editor" onSubmit={submit} onChange={() => setError('')}>
-          <fieldset className="rules-editor__fields" disabled={pending}>
-            <label className="rules-editor__field">
-              <span>Título do comunicado</span>
-              <input autoFocus required maxLength={decreeTitleLimit} value={draft.title}
-                onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-            </label>
-            <RuleTextEditor label="Texto do comunicado" required rows={5} maxLength={decreeTextLimit} value={draft.text}
-              onChange={(text) => setDraft({ ...draft, text })} />
-          </fieldset>
-          {error && <p className="rules-editor__error" role="alert">{error}</p>}
-          <div className="rules-editor__actions">
-            <button type="button" className="button button--quiet" disabled={pending} onClick={() => setDraft(undefined)}>Cancelar</button>
-            <button type="submit" className="button button--primary" disabled={pending}>Publicar comunicado</button>
-          </div>
-        </form>
-      )}
-      {!messages.length && <p className="rules-card rules-section__empty">Ainda não há comunicados.</p>}
-      {messages.map((message) => (
-        <article className="rules-card rules-card--linked" key={message.id} id={`official-content-${message.id}`} tabIndex={-1}>
-          <h3>{message.title}</h3>
-          <p className="rules-version__byline">{message.authorName} ·{' '}
-            <time dateTime={message.publishedAt}>{publicationDate.format(new Date(message.publishedAt))}</time>
-          </p>
-          <FormattedRuleText className="rules-version__text" value={message.text} />
-        </article>
-      ))}
-    </section>
-  );
-}
 
 export function GroupOfficialPanel({ group, actor, onUpdate, client, section, legacyDecrees, communicationsLabel, noticeId, decreeView }: GroupFeatureProps & {
   client?: AccountClient;
@@ -123,8 +53,8 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
   }, [client, refresh]);
 
   useEffect(() => {
-    if (client && section === 'decrees' && noticeId && !request.current) void refresh();
-  }, [client, section, noticeId, refresh]);
+    if (client && noticeId && !request.current) void refresh();
+  }, [client, noticeId, refresh]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>, message: string) {
     setNotice('');
@@ -164,14 +94,6 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
   }
 
   const content = client ? shared : getOfficialContent(group, actor.id);
-  const hasLinkedContent = section === 'communications' && Boolean(content?.communications.some(({ id }) => id === noticeId));
-
-  useEffect(() => {
-    if (!noticeId || !hasLinkedContent) return;
-    const entry = document.getElementById(`official-content-${noticeId}`);
-    entry?.focus({ preventScroll: true });
-    entry?.scrollIntoView({ block: 'nearest' });
-  }, [noticeId, hasLinkedContent]);
 
   const previous = legacyDecrees?.filter((local) => {
     const published = content?.decrees.find(({ id }) => id === local.id);
@@ -190,8 +112,8 @@ export function GroupOfficialPanel({ group, actor, onUpdate, client, section, le
       {content && (section === 'decrees'
         ? <DecreesSection group={group} actor={actor} content={content} legacyDecrees={previous} onSubmit={submit} onDecide={decide}
           view={decreeView} noticeId={noticeId} />
-        : <Communications canPublish={canManageGroupOperations(group, actor.id)} label={communicationsLabel}
-          messages={content.communications} onPublish={publish} />)}
+        : <GroupCommunications canPublish={canManageGroupOperations(group, actor.id)} sendsEmail={Boolean(client)} label={communicationsLabel}
+          messages={content.communications} noticeId={noticeId} onPublish={publish} />)}
     </div>
   );
 }
