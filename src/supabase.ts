@@ -97,6 +97,7 @@ type Database = {
       tz_official_notifications_with_admissions: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_elections: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_term_settings: { Args: Record<never, never>; Returns: OfficialNotification[] };
+      tz_official_notifications_with_council_terms: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;

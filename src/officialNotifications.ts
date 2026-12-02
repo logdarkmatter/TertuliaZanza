@@ -9,7 +9,7 @@ export type OfficialNotification = {
     | 'constitution-open' | 'constitution-result' | 'admission-vote' | 'admission-president' | 'admission-king'
     | 'admission-approved' | 'admission-rejected' | 'member-joined'
     | 'presidential-term-ending' | 'presidential-election-open' | 'presidential-election-result'
-    | 'council-election-open' | 'council-election-result'
+    | 'council-election-open' | 'council-election-result' | 'council-term-ended' | 'council-nominations-needed'
     | 'royal-term-ending' | 'royal-election-open' | 'royal-election-result';
   groupId: string;
   groupName: string;
@@ -45,6 +45,8 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   'presidential-election-result': { label: 'Resultado da eleição presidencial', section: 'elections' },
   'council-election-open': { label: 'Votação do Conselho Zanza aberta', section: 'executive/council' },
   'council-election-result': { label: 'Resultado da votação do Conselho Zanza', section: 'executive/council' },
+  'council-term-ended': { label: 'Mandato do Conselho Zanza terminado', section: 'executive/council' },
+  'council-nominations-needed': { label: 'Propõe o próximo Conselho Zanza', section: 'executive/council' },
   'royal-term-ending': { label: 'Reinado a terminar', section: 'elections' },
   'royal-election-open': { label: 'Eleição para rei aberta', section: 'elections' },
   'royal-election-result': { label: 'Resultado da eleição para rei', section: 'elections' },
@@ -91,7 +93,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      let { data, error } = await client.rpc('tz_official_notifications_with_term_settings').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_council_terms').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications_with_term_settings').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && error?.code === 'PGRST202') {
         ({ data, error } = await client.rpc('tz_official_notifications_with_elections').abortSignal(request.signal));
       }

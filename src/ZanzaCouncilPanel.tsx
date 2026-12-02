@@ -96,6 +96,11 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
   const linkedStatus = linked?.closedAt ?? (linked && active?.id === linked.id ? 'open' : undefined);
   const closesAt = active?.closesAt;
   const availableSeats = state?.seats.filter(({ available }) => available) ?? [];
+  const canShowNominationForm = state?.canNominate && !active && state.seats.length <= maximumGroupOffices && availableSeats.length > 0;
+  const sectionNotice = noticeId === 'council-term' || noticeId === 'council-nominations';
+  const noticeTarget = sectionNotice && state
+    ? noticeId === 'council-nominations' && canShowNominationForm ? 'council-nominations' : 'council-term'
+    : linkedStatus ? `council-election-${noticeId}` : undefined;
   const nomination = Object.fromEntries(availableSeats.flatMap(({ id }) => nominees[id] ? [[id, nominees[id]]] : []));
   const nominationCount = Object.keys(nomination).length;
   const requiredCount = state?.initialRequiredCount;
@@ -146,11 +151,11 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
   }, [closesAt, refresh]);
 
   useEffect(() => {
-    if (!noticeId || !linkedStatus) return;
-    const target = document.getElementById(`council-election-${noticeId}`);
+    if (!noticeTarget) return;
+    const target = document.getElementById(noticeTarget);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'nearest' });
-  }, [noticeId, linkedStatus]);
+  }, [noticeId, noticeTarget, linkedStatus]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return false;
@@ -205,7 +210,7 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
       </div>}
       {writeError && <p className="gv-error" role="alert">{writeError}</p>}
 
-      {state && <section className="gv-card" aria-label="Composição do Conselho Zanza">
+      {state && <section className="gv-card gv-notice-target" aria-label="Composição do Conselho Zanza" id="council-term" tabIndex={-1}>
         <h3>Composição atual</h3>
         {state.termEndsAt && <p className="gv-muted">{Date.parse(state.termEndsAt) > Date.now() ? 'Fim do mandato em ' : 'Mandato terminado em '}
           <time dateTime={state.termEndsAt}>{dateFormat.format(new Date(state.termEndsAt))}</time> (Lisboa).</p>}
@@ -236,8 +241,8 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
 
       {state && !active && state.canNominate && state.seats.length > maximumGroupOffices &&
         <p className="gv-card gv-muted">Reduz o executivo a quatro ministérios para abrir a votação.</p>}
-      {state && !active && state.canNominate && state.seats.length <= maximumGroupOffices && availableSeats.length > 0 &&
-        <form className="gv-card gv-form" onSubmit={propose}>
+      {state && canShowNominationForm &&
+        <form className="gv-card gv-form gv-notice-target" id="council-nominations" tabIndex={-1} onSubmit={propose}>
           <h3>Propor titulares</h3>
           {requiredCount != null && requiredCount > 0 && <p>Primeira proposta do mandato · escolhe {requiredCount}{' '}
             {requiredCount === 1 ? 'titular' : 'titulares'} para votação individual à distância.</p>}
@@ -261,7 +266,7 @@ export function ZanzaCouncilPanel({ group, client, onRefreshGroup, noticeId }: {
           </label>
           <button type="submit" className="button button--primary gv-action" disabled={busy || !canSubmit}>Abrir votação</button>
         </form>}
-      {state && <CouncilHistory elections={state.elections.filter(({ closedAt }) => closedAt)} noticeId={noticeId} />}
+      {state && <CouncilHistory elections={state.elections.filter(({ closedAt }) => closedAt)} noticeId={sectionNotice ? undefined : noticeId} />}
     </section>
   );
 }
