@@ -48,6 +48,8 @@
 }
 
 .admission-request { gap: .95rem; }
+.admission-notice-target { scroll-margin-block: 4.5rem 1rem; }
+.admission-notice-target:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .admission-request__header, .admission-request__actions, .admission-decisions li, .my-admissions a {
   display: flex;
   align-items: center;

@@ -40,19 +40,20 @@ const durations = [
   { minutes: 4320, label: '72 horas' }, { minutes: 10080, label: '7 dias' },
 ];
 
-function ActiveBallot({ ballot, busy, onVote }: {
-  ballot: ConstitutionBallot; busy: boolean; onVote: (id: string, approved: boolean) => void;
+function ActiveBallot({ ballot, busy, onVote, linked }: {
+  ballot: ConstitutionBallot; busy: boolean; onVote: (id: string, approved: boolean) => void; linked: boolean;
 }) {
   const [choice, setChoice] = useState<boolean>();
   return (
-    <article className="rules-card rules-editor" aria-label="Votação da constituição">
+    <article className="rules-card rules-editor rules-card--linked" aria-label="Votação da constituição"
+      id={`constitution-ballot-${ballot.id}`} tabIndex={-1}>
       <div>
         <h3>Votação sobre a versão {ballot.baseVersion + 1}</h3>
         <p className="rules-version__byline">Proposta por {ballot.authorName} · Até <time dateTime={ballot.closesAt}>
           {ballotDate.format(new Date(ballot.closesAt))}</time> (Lisboa)</p>
       </div>
       <p>São necessários {ballot.requiredYes} votos «Sim» em {ballot.eligibleCount} membros elegíveis. O voto é anónimo e o resultado sai após o fecho.</p>
-      <details className="rules-history constitution-ballot__proposal">
+      <details className="rules-history constitution-ballot__proposal" open={linked || undefined}>
         <summary>Ler texto proposto</summary>
         <FormattedRuleText className="rules-version__text" value={ballot.text} />
       </details>
@@ -78,21 +79,21 @@ function ActiveBallot({ ballot, busy, onVote }: {
   );
 }
 
-function BallotHistory({ ballots }: { ballots: ConstitutionBallot[] }) {
+function BallotHistory({ ballots, noticeId }: { ballots: ConstitutionBallot[]; noticeId?: string }) {
   if (ballots.length === 0) return null;
   return (
-    <details className="rules-card rules-history">
+    <details className="rules-card rules-history" open={ballots.some(({ id }) => id === noticeId) || undefined}>
       <summary>Histórico de votações</summary>
       <ol>
         {ballots.map((ballot) => (
-          <li key={ballot.id}>
+          <li key={ballot.id} id={`constitution-ballot-${ballot.id}`} className="rules-card--linked" tabIndex={-1}>
             <strong>Proposta para a versão {ballot.baseVersion + 1} · {
               ballot.status === 'approved' ? 'Aprovada' : ballot.status === 'superseded' ? 'Versão de base alterada' : 'Rejeitada'
             }</strong>
             <p className="rules-version__byline">{ballot.yes} Sim · {ballot.no} Não · {ballot.requiredYes} «Sim» necessários</p>
             <p className="rules-version__byline">{ballot.authorName}{ballot.closedAt &&
               <> · <time dateTime={ballot.closedAt}>{ballotDate.format(new Date(ballot.closedAt))}</time></>}</p>
-            <details className="rules-history">
+            <details className="rules-history" open={ballot.id === noticeId || undefined}>
               <summary>Ler proposta</summary>
               <FormattedRuleText className="rules-version__text" value={ballot.text} />
             </details>
@@ -105,8 +106,8 @@ function BallotHistory({ ballots }: { ballots: ConstitutionBallot[] }) {
 
 type Draft = { text: string; baseVersion: number; duration: number };
 
-export function GroupConstitutionPanel({ groupId, client, savedVersions = [], localVersions }: {
-  groupId: string; client?: AccountClient; savedVersions?: RuleVersion[]; localVersions?: RuleVersion[];
+export function GroupConstitutionPanel({ groupId, client, savedVersions = [], localVersions, noticeId }: {
+  groupId: string; client?: AccountClient; savedVersions?: RuleVersion[]; localVersions?: RuleVersion[]; noticeId?: string;
 }) {
   const [state, setState] = useState<ConstitutionState>();
   const [loadError, setLoadError] = useState(false);
@@ -119,6 +120,7 @@ export function GroupConstitutionPanel({ groupId, client, savedVersions = [], lo
   const openBallot = state?.ballots.find(({ status }) => status === 'open');
   const closesAt = openBallot?.closesAt;
   const closedBallots = state?.ballots.filter(({ status }) => status !== 'open') ?? [];
+  const linkedStatus = state?.ballots.find(({ id }) => id === noticeId)?.status;
   const legacyVersions = localVersions?.filter((version) =>
     !versions.some((official) => official.version === version.version && official.text === version.text)) ?? [];
 
@@ -162,6 +164,13 @@ export function GroupConstitutionPanel({ groupId, client, savedVersions = [], lo
     const timeout = window.setTimeout(() => void refresh(), Math.max(0, Date.parse(closesAt) - Date.now() + 250));
     return () => window.clearTimeout(timeout);
   }, [closesAt, refresh]);
+
+  useEffect(() => {
+    if (!noticeId || !linkedStatus) return;
+    const linked = document.getElementById(`constitution-ballot-${noticeId}`);
+    linked?.focus({ preventScroll: true });
+    linked?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, linkedStatus]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return false;
@@ -240,7 +249,8 @@ export function GroupConstitutionPanel({ groupId, client, savedVersions = [], lo
         </div>
       </form>}
 
-      {openBallot && <ActiveBallot key={openBallot.id} ballot={openBallot} busy={busy} onVote={vote} />}
+      {openBallot && <ActiveBallot key={openBallot.id} ballot={openBallot} busy={busy} onVote={vote}
+        linked={openBallot.id === noticeId} />}
 
       {latest ? <article className="rules-card" aria-label="Constituição em vigor">
         <h3>Em vigor</h3>
@@ -249,7 +259,7 @@ export function GroupConstitutionPanel({ groupId, client, savedVersions = [], lo
         <VersionHistory versions={versions} />
       </article> : <p className="rules-card rules-section__empty">O grupo ainda não publicou uma constituição.</p>}
 
-      <BallotHistory ballots={closedBallots} />
+      <BallotHistory ballots={closedBallots} noticeId={noticeId} />
 
       {legacyVersions.length > 0 && <details className="rules-card rules-history">
         <summary>Versões anteriores guardadas neste navegador</summary>

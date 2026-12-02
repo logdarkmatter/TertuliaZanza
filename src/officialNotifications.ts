@@ -5,10 +5,13 @@ import type { AccountClient } from './supabase';
 
 export type OfficialNotification = {
   kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'expulsion-open' | 'expulsion-result'
-    | 'motion-support' | 'confidence-open' | 'censure-open' | 'confidence-result' | 'censure-result';
+    | 'motion-support' | 'confidence-open' | 'censure-open' | 'confidence-result' | 'censure-result'
+    | 'constitution-open' | 'constitution-result' | 'admission-vote' | 'admission-president' | 'admission-king'
+    | 'admission-approved' | 'admission-rejected' | 'member-joined';
   groupId: string;
   groupName: string;
   contentId: string;
+  targetId?: string;
   title: string;
   publishedAt: string;
 };
@@ -26,6 +29,14 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   'censure-open': { label: 'Votação da moção de censura aberta', section: 'motions' },
   'confidence-result': { label: 'Resultado da moção de confiança', section: 'motions' },
   'censure-result': { label: 'Resultado da moção de censura', section: 'motions' },
+  'constitution-open': { label: 'Votação da constituição aberta', section: 'constitution' },
+  'constitution-result': { label: 'Resultado da votação da constituição', section: 'constitution' },
+  'admission-vote': { label: 'Pedido de entrada em votação', section: 'admissions' },
+  'admission-president': { label: 'Pedido de entrada aguarda decisão do presidente', section: 'admissions' },
+  'admission-king': { label: 'Pedido de entrada aguarda decisão do rei', section: 'admissions' },
+  'admission-approved': { label: 'Pedido de entrada aprovado', section: 'admissions' },
+  'admission-rejected': { label: 'Pedido de entrada rejeitado', section: 'admissions' },
+  'member-joined': { label: 'Novo membro no grupo', section: 'members' },
 };
 
 export function getOfficialNotificationLink(notice: OfficialNotification) {
@@ -34,7 +45,7 @@ export function getOfficialNotificationLink(notice: OfficialNotification) {
     ...notice,
     id: `official:${notice.kind}:${notice.groupId}:${notice.contentId}`,
     label,
-    href: `#/groups/${notice.groupId}/${section}?${new URLSearchParams({ notice: notice.contentId })}`,
+    href: `#/groups/${notice.groupId}/${section}?${new URLSearchParams({ notice: notice.targetId ?? notice.contentId })}`,
   };
 }
 
@@ -68,7 +79,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      let { data, error } = await client.rpc('tz_official_notifications_with_motions').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_admissions').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications_with_motions').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && error?.code === 'PGRST202') {
         ({ data, error } = await client.rpc('tz_official_notifications_with_expulsions').abortSignal(request.signal));
       }

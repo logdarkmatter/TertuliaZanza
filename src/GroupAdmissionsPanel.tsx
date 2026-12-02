@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CheckCircle2, Clock3, UserRoundPlus, XCircle } from 'lucide-react';
 import { decideAdmission, getAdmissionProgress, getApplicantRequest, requiresAdmissionApproval, voteOnAdmission } from './admissions';
@@ -59,7 +59,7 @@ function PendingRequest({ group, actor, onUpdate, request, onVote, onDecide }: G
   }
 
   return (
-    <article className="admission-request">
+    <article className="admission-request admission-notice-target" id={`admission-${request.id}`} tabIndex={-1}>
       <header className="admission-request__header">
         <div className="admission-request__person">
           <span className="avatar avatar--profile" style={{ backgroundColor: request.applicant.color }} aria-hidden="true">{request.applicant.initials}</span>
@@ -103,13 +103,21 @@ function PendingRequest({ group, actor, onUpdate, request, onVote, onDecide }: G
   );
 }
 
-export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation, onVote, onDecide, onRefresh }:
-  GroupFeatureProps & HostedAdmissionActions & { invitation?: ReactNode; onRefresh?: () => Promise<void> }) {
+export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation, onVote, onDecide, onRefresh, noticeId }:
+  GroupFeatureProps & HostedAdmissionActions & { invitation?: ReactNode; onRefresh?: () => Promise<void>; noticeId?: string }) {
+  const requests = group.admissionRequests ?? [];
+  const linkedStatus = requests.find(({ id }) => id === noticeId)?.status;
+  useEffect(() => {
+    if (!noticeId || !linkedStatus) return;
+    const linked = document.getElementById(`admission-${noticeId}`);
+    linked?.focus({ preventScroll: true });
+    linked?.scrollIntoView({ block: 'nearest' });
+  }, [noticeId, linkedStatus]);
+
   if (group.archived || !isGroupMember(group, actor.id)) return null;
   if (group.visibility === 'public') return invitation ?? null;
 
   const requiresApproval = requiresAdmissionApproval(group);
-  const requests = group.admissionRequests ?? [];
   const pending = requests.filter((request) => request.status === 'pending');
   const resolved = requests.filter((request) => request.status !== 'pending');
 
@@ -136,11 +144,11 @@ export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation, onVot
         )) : <p className="admission-empty">Ainda não há pedidos por decidir.</p>)}
 
         {resolved.length > 0 && (
-          <details className="admission-decisions">
+          <details className="admission-decisions" open={resolved.some(({ id }) => id === noticeId) || undefined}>
             <summary>Pedidos decididos <span>{resolved.length}</span></summary>
             <ul aria-label="Pedidos decididos">
               {resolved.map((request) => (
-                <li key={request.id}>
+                <li key={request.id} id={`admission-${request.id}`} tabIndex={-1} className="admission-notice-target">
                   <div>
                     <strong>{request.applicant.name}</strong>
                     <p><RequestTime value={request.resolvedAt ?? request.requestedAt} /></p>
@@ -158,13 +166,14 @@ export function GroupAdmissionsPanel({ group, actor, onUpdate, invitation, onVot
   );
 }
 
-export function AdmissionApplicantView({ group, request, onRetry, onRefresh }: {
-  group: Group; request: AdmissionRequest; onRetry: () => void; onRefresh?: () => Promise<void>;
+export function AdmissionApplicantView({ group, request, onRetry, onRefresh, noticeId }: {
+  group: Group; request: AdmissionRequest; onRetry: () => void; onRefresh?: () => Promise<void>; noticeId?: string;
 }) {
   const direct = !requiresAdmissionApproval(group);
   const rejected = request.status === 'rejected';
   const accepted = request.status === 'approved';
-  const Icon = direct ? UserRoundPlus : rejected ? XCircle : accepted ? CheckCircle2 : Clock3;
+  const showDirect = direct && (noticeId !== request.id || request.status === 'pending');
+  const Icon = showDirect ? UserRoundPlus : rejected ? XCircle : accepted ? CheckCircle2 : Clock3;
 
   return (
     <div className="admission-applicant">
@@ -172,8 +181,8 @@ export function AdmissionApplicantView({ group, request, onRetry, onRefresh }: {
       <section className="admission-applicant__card" aria-labelledby="admission-applicant-title">
         <span className="admission-panel__icon"><Icon size={21} aria-hidden="true" /></span>
         <div>
-          <h2 id="admission-applicant-title">{direct ? 'Entrada disponível' : rejected ? 'Pedido de entrada rejeitado' : accepted ? 'Pedido de entrada aprovado' : 'Pedido de entrada pendente'}</h2>
-          {direct ? <p>Usa o código de convite para aderir ao grupo.</p> : rejected ? (
+          <h2 id="admission-applicant-title">{showDirect ? 'Entrada disponível' : rejected ? 'Pedido de entrada rejeitado' : accepted ? 'Pedido de entrada aprovado' : 'Pedido de entrada pendente'}</h2>
+          {showDirect ? <p>Usa o código de convite para aderir ao grupo.</p> : rejected ? (
             <p>Podes fazer um novo pedido de entrada.</p>
           ) : accepted ? <p>O teu pedido de entrada foi aprovado.</p> : (
             <p>O grupo vai votar o teu pedido. Depois de reunido o apoio necessário, o {leaderTitle(group)} em funções toma a decisão final.</p>

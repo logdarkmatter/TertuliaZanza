@@ -24,11 +24,12 @@ type GroupDetailProps = {
   client?: AccountClient;
 };
 
-export function GroupMemberList({ members, actorId }: { members: Person[]; actorId: string }) {
+export function GroupMemberList({ members, actorId, noticeId }: { members: Person[]; actorId: string; noticeId?: string }) {
   return (
     <ul className="group-detail__people">
       {members.map((member) => (
-        <li key={member.id}>
+        <li key={member.id} id={member.id === noticeId ? `group-member-${member.id}` : undefined}
+          className={member.id === noticeId ? 'gv-notice-target' : undefined} tabIndex={member.id === noticeId ? -1 : undefined}>
           <span className="group-detail__avatar" style={{ backgroundColor: member.color }} aria-hidden="true">{member.initials}</span>
           <span>{member.name} {member.id === actorId && <small>(tu)</small>}</span>
         </li>

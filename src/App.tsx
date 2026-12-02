@@ -114,7 +114,7 @@ function readRoute(): Route {
     const section = eventId ? 'agenda'
       : area === 'executive/history' || area === 'executive-history' ? 'executive-history'
       : area === 'executive/council' ? 'executive-council' : groupSections.find((entry) => entry.id === area)?.id ?? 'overview';
-    const noticeId = section === 'decrees' || section === 'communications' || section === 'zanza-award' || section === 'members' || section === 'motions'
+    const noticeId = ['admissions', 'constitution', 'decrees', 'communications', 'zanza-award', 'members', 'motions'].includes(section)
       ? new URLSearchParams(query).get('notice') ?? undefined : undefined;
     return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId };
   }
@@ -129,7 +129,11 @@ function groupLink(group: Pick<Group, 'id'>, section: GroupSection = 'overview')
 
 function destinationAfterAccess(route: Route): string | undefined {
   if (route.page === 'login' || route.page === 'register') return route.next;
-  if (route.page === 'group') return route.eventId ? getGroupEventHref(route.id, route.eventId) : groupLink(route, route.section);
+  if (route.page === 'group') {
+    if (route.eventId) return getGroupEventHref(route.id, route.eventId);
+    const link = groupLink(route, route.section);
+    return route.noticeId ? `${link}?${new URLSearchParams({ notice: route.noticeId })}` : link;
+  }
   if (route.page === 'join') return `#/join?${new URLSearchParams({ code: route.code })}`;
   if (route.page === 'presidency') return `#/presidency?${new URLSearchParams({ token: route.token })}`;
   return navigation.find((entry) => entry.page === route.page && entry.page !== 'home')?.href;
@@ -440,14 +444,14 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
     case 'members':
       return <GroupMembersPanel group={props.group} actor={props.actor} client={client} refreshGroups={refreshGroups} noticeId={noticeId} />;
     case 'admissions':
-      return <GroupAdmissionsPanel {...props} {...admission} invitation={invitation} />;
+      return <GroupAdmissionsPanel {...props} {...admission} invitation={invitation} noticeId={noticeId} />;
     case 'decrees':
     case 'communications':
       return <GroupOfficialPanel {...props} section={section} client={client} legacyDecrees={legacyDecrees} noticeId={noticeId}
         communicationsLabel={communicationsLabels[props.group.model]} />;
     case 'constitution':
       return <GroupConstitutionPanel groupId={props.group.id} client={client} savedVersions={props.group.rules?.constitution}
-        localVersions={legacyConstitution} />;
+        localVersions={legacyConstitution} noticeId={noticeId} />;
     case 'elections':
       return <ElectionsPanel {...props} shared={sharedElections} />;
     case 'motions':
@@ -643,8 +647,10 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     governance: { ...getGovernanceState(visibleGroup), elections: sharedElections.data.elections,
       electionProposal: sharedElections.data.electionProposal },
   } : visibleGroup;
+  const admissionNoticeId = route.page === 'group' && route.section === 'admissions' ? route.noticeId : undefined;
   const ownRequest = group?.visibility === 'private' && !joined && !executiveAdministrator
-    ? getApplicantRequest(group, actor.id) : undefined;
+    ? group.admissionRequests?.find((request) => request.id === admissionNoticeId && request.applicant.id === actor.id)
+      ?? getApplicantRequest(group, actor.id) : undefined;
   const activeItem = navigation.find((item) => item.page === (route.page === 'join' ? 'home' : route.page));
   const ThemeIcon = theme === 'dark' ? Sun : Moon;
   const themeLabel = theme === 'dark' ? 'Modo claro' : 'Modo escuro';
@@ -967,7 +973,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           ) : <div className="page-heading"><h1>Área reservada</h1><a className="button button--soft" href="#/">Voltar aos grupos</a></div>)}
           {route.page === 'group' && (group && ownRequest && ownRequest.status !== 'approved' ? (
             <AdmissionApplicantView group={group} request={ownRequest} onRetry={() => setDialog('join')}
-              onRefresh={account ? refresh : undefined} />
+              onRefresh={account ? refresh : undefined} noticeId={admissionNoticeId} />
           ) : visibleGroup ? (
             <GroupDetail group={visibleGroup} joined={joined} actor={actor} client={account?.client}
               onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}

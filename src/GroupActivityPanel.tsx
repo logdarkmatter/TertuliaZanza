@@ -518,7 +518,8 @@ function ProfileNotifications({ groups, actor, client }: { groups: Group[]; acto
   const menu = useRef<HTMLDetailsElement>(null);
   const { notices, refresh } = useOfficialNotifications(client);
   const groupIds = new Set(groups.map(({ id }) => id));
-  const official = client ? notices.filter((notice) => groupIds.has(notice.groupId)) : getDemoOfficialNotifications(groups, actor.id);
+  const official = client ? notices.filter((notice) => groupIds.has(notice.groupId) ||
+    notice.kind === 'admission-approved' || notice.kind === 'admission-rejected') : getDemoOfficialNotifications(groups, actor.id);
   const notifications = [
     ...getNotifications(groups, actor.id).map((notice) => ({
       ...notice, label: notificationLabels[notice.kind], title: notice.eventTitle, href: getGroupEventHref(notice.groupId, notice.eventId),

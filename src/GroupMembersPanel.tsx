@@ -78,6 +78,7 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeI
   const open = state?.requests.filter(({ status }) => status === 'open') ?? [];
   const closed = state?.requests.filter(({ status }) => status !== 'open') ?? [];
   const linkedStatus = state?.requests.find(({ id }) => id === noticeId)?.status;
+  const linkedMember = group.members.some(({ id }) => id === noticeId);
   const deadline = Math.min(...open.map(({ closesAt }) => closesAt ? Date.parse(closesAt) : Infinity));
   const leaderId = getGroupLeaderId(group);
   const candidates = group.members.filter(({ id }) => id !== actor.id && id !== leaderId &&
@@ -133,11 +134,11 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeI
   }, [deadline, refresh]);
 
   useEffect(() => {
-    if (!noticeId || !linkedStatus) return;
-    const linked = document.getElementById(`expulsion-${noticeId}`);
+    if (!noticeId || (!linkedStatus && !linkedMember)) return;
+    const linked = document.getElementById(linkedMember ? `group-member-${noticeId}` : `expulsion-${noticeId}`);
     linked?.focus({ preventScroll: true });
     linked?.scrollIntoView({ block: 'nearest' });
-  }, [noticeId, linkedStatus]);
+  }, [noticeId, linkedStatus, linkedMember]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return 'Já há uma alteração a ser guardada.';
@@ -181,7 +182,7 @@ export function GroupMembersPanel({ group, actor, client, refreshGroups, noticeI
       </header>
       <div className="gv-card">
         <h3>Lista de membros</h3>
-        <GroupMemberList members={group.members} actorId={actor.id} />
+        <GroupMemberList members={group.members} actorId={actor.id} noticeId={noticeId} />
       </div>
       {!client && <p className="gv-card gv-muted">A gestão de expulsões está disponível nos grupos partilhados com sessão iniciada.</p>}
       {client && !state && !loadError && <p role="status">A carregar as opções de gestão…</p>}
