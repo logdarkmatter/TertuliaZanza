@@ -1,4 +1,4 @@
-import { canEditExecutive, canManageGroup, formatModel, getGroupLeaderId, isGroupMember } from './domain';
+import { canAppointActingLeader, canEditExecutive, canManageGroup, formatModel, getGroupLeaderId, isGroupMember } from './domain';
 import type { Group, Model, Role } from './domain';
 
 type ElectionOption = { id: string; label: string; personId?: string };
@@ -383,9 +383,9 @@ export function settleDueElections(group: Group, now = Date.now()): Group {
   return settled;
 }
 
-export function delegateExecutive(group: Group, actorId: string, personId?: string, now = new Date().toISOString(), administrator?: boolean): Group {
-  if (group.model !== 'presidential' || !canEditExecutive(group, actorId, administrator)) {
-    throw new Error('Só a presidência ou a administração da plataforma pode alterar a delegação.');
+export function delegateExecutive(group: Group, actorId: string, personId?: string, now = new Date().toISOString()): Group {
+  if (!canAppointActingLeader(group, actorId)) {
+    throw new Error('Só o titular do cargo pode nomear ou substituir quem o representa.');
   }
   if (personId && (personId === getGroupLeaderId(group) || !isGroupMember(group, personId))) throw new Error('Escolhe outro membro do grupo.');
   const data = getGovernanceState(group);

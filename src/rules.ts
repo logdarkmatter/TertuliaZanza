@@ -38,7 +38,7 @@ function constitutionText(value: string) {
   return requiredText(value, constitutionTextLimit, `Escreve uma constituição com até ${constitutionTextLimit} caracteres.`);
 }
 
-function normalizeDecree(draft: DecreeDraft): DecreeDraft {
+export function normalizeDecree(draft: DecreeDraft): DecreeDraft {
   return {
     title: requiredText(draft.title, decreeTitleLimit, `Cada decreto precisa de um título com até ${decreeTitleLimit} caracteres.`),
     text: requiredText(draft.text, decreeTextLimit, `Cada decreto precisa de um texto com até ${decreeTextLimit} caracteres.`),

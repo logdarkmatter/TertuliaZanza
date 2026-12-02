@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CalendarDays, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
 import { getGroupEvents, getLisbonDate } from './activity';
-import { canManageGroup, formatModel, getCover, governance, type Group, type GroupFeatureProps, type Person } from './domain';
+import { canManageGroupOperations, formatModel, getCover, governance, type Group, type GroupFeatureProps, type Person } from './domain';
 import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { GroupAnthem } from './GroupAnthem';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
@@ -18,7 +18,7 @@ type GroupDetailProps = {
   children?: ReactNode;
   onJoin?: () => void;
   onUpdate?: GroupFeatureProps['onUpdate'];
-  onSaveIdentity?: (identity: GroupIdentity) => Promise<string | undefined>;
+  onSaveIdentity?: (identity: GroupIdentityChanges) => Promise<string | undefined>;
   onCloseGroup?: () => string | undefined | Promise<string | undefined>;
   onLeaveGroup?: () => string | undefined | Promise<string | undefined>;
   client?: AccountClient;
@@ -73,19 +73,26 @@ function GroupGovernment({ group }: { group: Group }) {
 type IdentityProps = Pick<GroupDetailProps, 'group' | 'onUpdate' | 'onSaveIdentity' | 'client'> & { actorId: string };
 
 const identityKeys = ['photo', 'flag', 'anthem'] as const;
+export type GroupIdentityChanges = GroupIdentity & Partial<Pick<Group, 'name' | 'description'>>;
 
 function IdentityEditor({ group, onSave, onClose, pending, onPendingChange, client }: {
   group: Group;
-  onSave: (identity: GroupIdentity) => string | undefined | Promise<string | undefined>;
+  onSave: (identity: GroupIdentityChanges) => string | undefined | Promise<string | undefined>;
   onClose: () => void;
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
   client?: AccountClient;
 }) {
   const [original] = useState<GroupIdentity>({ photo: group.photo, flag: group.flag, anthem: group.anthem });
+  const [originalDetails] = useState({ name: group.name, description: group.description });
+  const [name, setName] = useState(group.name);
+  const [description, setDescription] = useState(group.description);
   const [error, setError] = useState('');
   const editor = useIdentityMedia(original, client);
-  const hasChanges = editor.pendingAnthem || identityKeys.some((key) => editor.values[key] !== original[key]);
+  const nameChanged = name.trim() !== originalDetails.name;
+  const descriptionChanged = description.trim() !== originalDetails.description;
+  const hasChanges = nameChanged || descriptionChanged || editor.pendingAnthem ||
+    identityKeys.some((key) => editor.values[key] !== original[key]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,7 +101,9 @@ function IdentityEditor({ group, onSave, onClose, pending, onPendingChange, clie
     onPendingChange(true);
     try {
       const values = await editor.prepareValues();
-      const changes: GroupIdentity = {};
+      const changes: GroupIdentityChanges = {};
+      if (nameChanged) changes.name = name.trim();
+      if (descriptionChanged) changes.description = description.trim();
       for (const key of identityKeys) {
         if (values[key] !== original[key]) changes[key] = values[key];
       }
@@ -111,13 +120,21 @@ function IdentityEditor({ group, onSave, onClose, pending, onPendingChange, clie
   return (
     <form id="group-identity-editor" className="group-detail__identity-editor" onSubmit={save} aria-label="Editar identidade">
       <fieldset className="group-detail__identity-fields" disabled={pending} aria-busy={pending}>
+        <label className="td-field">
+          <span>Nome do grupo <span aria-hidden="true">*</span></span>
+          <input required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label className="td-field">
+          <span>Descrição</span>
+          <textarea maxLength={360} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
+        </label>
         <IdentityMediaFields editor={editor} />
       </fieldset>
       {error && <p className="td-error" role="alert">{error}</p>}
       <p className="group-detail__identity-status" role="status">{pending && 'A guardar a identidade…'}</p>
       <div className="group-detail__identity-actions">
         <button type="button" className="button button--quiet" onClick={onClose} disabled={pending}>Cancelar</button>
-        <button type="submit" className="button button--primary" disabled={pending || !hasChanges || editor.reading !== null}>Guardar identidade</button>
+        <button type="submit" className="button button--primary" disabled={pending || !name.trim() || !hasChanges || editor.reading !== null}>Guardar identidade</button>
       </div>
     </form>
   );
@@ -126,12 +143,12 @@ function IdentityEditor({ group, onSave, onClose, pending, onPendingChange, clie
 function GroupIdentitySection({ group, actorId, onUpdate, onSaveIdentity, client }: IdentityProps) {
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
-  const canEdit = Boolean(onUpdate || onSaveIdentity) && canManageGroup(group, actorId);
+  const canEdit = Boolean(onUpdate || onSaveIdentity) && canManageGroupOperations(group, actorId);
 
-  function saveIdentity(changes: GroupIdentity) {
+  function saveIdentity(changes: GroupIdentityChanges) {
     if (onSaveIdentity) return onSaveIdentity(changes);
     return onUpdate?.((entry) => {
-      if (!canManageGroup(entry, actorId)) throw new Error('Só quem gere o grupo pode editar a identidade.');
+      if (!canManageGroupOperations(entry, actorId)) throw new Error('O teu cargo não permite editar a identidade do grupo.');
       return { ...entry, ...changes };
     }, 'Identidade do grupo atualizada.');
   }

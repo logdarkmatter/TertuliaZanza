@@ -3,6 +3,7 @@ import { isGroupActivity, type GroupActivity, type SharedCalendar } from './acti
 import { approveDirectAdmission, getAdmissionProgress, isAdmissionRequest, requestAdmission, requiresAdmissionApproval, type AdmissionRequest } from './admissions';
 import { demoCurrentExecutiveStartedAt, demoExecutiveHistory, demoGroupStartedAt } from './demoExecutiveHistory';
 import { getGovernanceState, isGovernanceState, type GovernanceState } from './governance';
+import type { DecreeProposal, StateCommunication } from './officialContent';
 import { createDemoRules, createRules, isGroupRules, type GroupRules } from './rules';
 
 export type Model = 'assembly' | 'monarchy' | 'presidential';
@@ -44,6 +45,8 @@ export type Group = {
   archived?: boolean;
   governance?: GovernanceState;
   rules?: GroupRules;
+  decreeProposals?: DecreeProposal[];
+  communications?: StateCommunication[];
   activity?: GroupActivity;
   sharedCalendar?: SharedCalendar;
   admissionRequests?: AdmissionRequest[];
@@ -95,15 +98,27 @@ export function isGroupMember(group: Group, personId: string): boolean {
 
 export function getGroupLeaderId(group: Group): string | undefined {
   if (group.model === 'assembly') return undefined;
-  return group.model === 'presidential'
-    ? group.roles.find((role) => role.kind === 'president' || role.title === 'Presidente')?.personId
-    : group.roles.find((role) => role.kind === 'king' || role.title === 'Rei')?.personId;
+  const [kind, title] = group.model === 'presidential' ? ['president', 'Presidente'] : ['king', 'Rei'];
+  return group.roles.find((role) => role.kind ? role.kind === kind : role.title === title)?.personId;
 }
 
 export function canManageGroup(group: Group, personId: string): boolean {
   if (group.archived || !isGroupMember(group, personId)) return false;
   return group.model === 'assembly' || getGroupLeaderId(group) === personId ||
-    (group.model === 'presidential' && group.governance?.delegateId === personId);
+    group.governance?.delegateId === personId;
+}
+
+export function canManageGroupOperations(group: Group, personId: string): boolean {
+  if (canManageGroup(group, personId)) return true;
+  if (group.archived || !isGroupMember(group, personId)) return false;
+  const officeKind = group.model === 'monarchy' ? 'councilor' : 'minister';
+  return group.roles.some((role) => role.personId === personId &&
+    (role.kind ? role.kind === officeKind : role.title !== 'Presidente' && role.title !== 'Rei'));
+}
+
+export function canAppointActingLeader(group: Group, personId: string): boolean {
+  return !group.archived && group.model !== 'assembly' && isGroupMember(group, personId) &&
+    getGroupLeaderId(group) === personId;
 }
 
 export function canEditExecutive(group: Group, personId: string, administrator = isPlatformAdmin(personId)): boolean {
@@ -111,8 +126,9 @@ export function canEditExecutive(group: Group, personId: string, administrator =
   return administrator || (isGroupMember(group, personId) && getGroupLeaderId(group) === personId);
 }
 
-export function canCloseGroup(group: Group, personId: string): boolean {
-  return !group.archived && (isPlatformAdmin(personId) || canManageGroup(group, personId));
+export function canCloseGroup(group: Group, personId: string, administrator = isPlatformAdmin(personId)): boolean {
+  return !group.archived && (administrator || canAppointActingLeader(group, personId) ||
+    (group.model === 'assembly' && isGroupMember(group, personId)));
 }
 
 export function closeGroup(group: Group, personId: string): Group {

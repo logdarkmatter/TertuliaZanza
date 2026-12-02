@@ -1,4 +1,4 @@
-import { canManageGroup, isGroupMember, isPlatformAdmin } from './domain';
+import { canManageGroupOperations, isGroupMember, isPlatformAdmin } from './domain';
 import type { Group, Person } from './domain';
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -257,7 +257,7 @@ export function getEventInputErrors(input: EventInput) {
 }
 
 export function saveEvent(group: Group, actorId: string, input: EventInput, eventId?: string): Group {
-  if (!canManageGroup(group, actorId)) throw new Error('Só quem gere o grupo pode alterar a agenda.');
+  if (!canManageGroupOperations(group, actorId)) throw new Error('O teu cargo não permite alterar a agenda.');
 
   const error = Object.values(getEventInputErrors(input)).find(Boolean);
   if (error) throw new Error(error);
@@ -276,7 +276,7 @@ export function saveEvent(group: Group, actorId: string, input: EventInput, even
 }
 
 export function cancelEvent(group: Group, actorId: string, eventId: string): Group {
-  if (!canManageGroup(group, actorId)) throw new Error('Só quem gere o grupo pode alterar a agenda.');
+  if (!canManageGroupOperations(group, actorId)) throw new Error('O teu cargo não permite alterar a agenda.');
   const events = getLocalEvents(group);
   const previous = events.find((event) => event.id === eventId);
   if (!previous) throw new Error('O evento já não está disponível.');

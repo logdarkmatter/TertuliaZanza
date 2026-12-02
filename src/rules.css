@@ -83,6 +83,7 @@
 .rules-history .rules-version__text { margin-top: .4rem; }
 
 .rules-editor { display: grid; gap: .8rem; }
+.rules-editor__fields { display: grid; gap: .75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .rules-editor__field { display: grid; gap: .35rem; min-width: 0; font-size: .92rem; font-weight: 700; }
 .rules-editor__field input,
 .rules-text-editor textarea {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { History, Landmark, Network, Plus, Users } from 'lucide-react';
-import { canEditExecutive, formatModel, getGroupLeaderId, governance, isGroupMember, isPlatformAdmin } from './domain';
+import { canAppointActingLeader, canEditExecutive, formatModel, getGroupLeaderId, governance, isGroupMember, isPlatformAdmin } from './domain';
 import type { Group, GroupFeatureProps, Model, Role } from './domain';
 import { addOffice, appointOffice, delegateExecutive, getGovernanceState, handoverExecutive, isLeadershipRole } from './governance';
 import type { ExecutiveSnapshot } from './governance';
@@ -118,7 +118,8 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
   const { delegateId, executiveStartedAt } = getGovernanceState(group);
   const canEdit = canEditExecutive(group, actor.id, administrator);
   const isPresidential = group.model === 'presidential';
-  const canDelegate = canEdit && isPresidential;
+  const canDelegate = canAppointActingLeader(group, actor.id);
+  const actingTitle = isPresidential ? 'Presidente interino' : 'Regente';
   const leaderId = getGroupLeaderId(group);
   const [officeName, setOfficeName] = useState('');
   const [parentRoleId, setParentRoleId] = useState('');
@@ -157,7 +158,7 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
 
   async function submitDelegate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const saved = await saveExecutive((current) => delegateExecutive(current, actor.id, delegateValue || undefined, undefined, administrator), 'Delegação atualizada.');
+    const saved = await saveExecutive((current) => delegateExecutive(current, actor.id, delegateValue || undefined), `${actingTitle}: nomeação atualizada.`);
     if (saved) setDelegate(undefined);
   }
 
@@ -173,7 +174,7 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
           <span className="tz-executive__model">{formatModel(group.model)}</span>
         </div>
         <Organogram group={group} model={group.model} roles={group.roles} label="Organograma do executivo atual" />
-        {delegateId && <p className="tz-executive__delegate">Gestão delegada a <strong>{memberName(group, delegateId)}</strong>.</p>}
+        {delegateId && <p className="tz-executive__delegate">{actingTitle}: <strong>{memberName(group, delegateId)}</strong></p>}
       </section>
 
       {canEdit && group.model !== 'assembly' && (
@@ -216,13 +217,13 @@ function ExecutiveManagement({ group, actor, onUpdate, administrator, onSaveExec
           {canDelegate && (
             <form className="tz-executive__form tz-executive__form--delegate" onSubmit={submitDelegate}>
               <label className="tz-executive__field">
-                <span>Delegar gestão</span>
+                <span>{actingTitle}</span>
                 <select value={delegateValue} disabled={pending} onChange={(event) => setDelegate(event.target.value)}>
-                  <option value="">Sem delegação</option>
+                  <option value="">Sem nomeação</option>
                   {group.members.filter((member) => member.id !== leaderId).map((member) => <option value={member.id} key={member.id}>{member.name}</option>)}
                 </select>
               </label>
-              <button type="submit" className="button button--quiet" disabled={pending || delegateValue === (delegateId ?? '')}>Guardar delegação</button>
+              <button type="submit" className="button button--quiet" disabled={pending || delegateValue === (delegateId ?? '')}>Guardar nomeação</button>
             </form>
           )}
           {leaderId === actor.id && (

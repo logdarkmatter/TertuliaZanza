@@ -8,7 +8,7 @@ import {
   getModerationPosts, getNotifications, hasGossiped, publishEventPost, publishGossip, respondToEvent, saveEvent,
 } from './activity';
 import type { EventPost, EventResponse, GroupEvent, GroupNotification } from './activity';
-import { canManageGroup, isGroupMember } from './domain';
+import { canManageGroupOperations, isGroupMember } from './domain';
 import type { Group, GroupFeatureProps, Person } from './domain';
 import { useFormValidation } from './formValidation';
 import { getShareUrl } from './share';
@@ -266,7 +266,7 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
 
 function AgendaPanel({ group, actor, onUpdate, eventId, sharedCalendar }: GroupFeatureProps & { eventId?: string; sharedCalendar?: HostedCalendarActions }) {
   const events = getGroupEventHistory(group);
-  const canEdit = canManageGroup(group, actor.id);
+  const canEdit = canManageGroupOperations(group, actor.id);
   const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
   const [editor, setEditor] = useState<{ id: string; creating: boolean; draft: EventDraft }>();
   const [confirmId, setConfirmId] = useState<string>();

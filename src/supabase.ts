@@ -6,6 +6,7 @@ import { incorrectCurrentPasswordMessage, validatePasswordStrength } from './pas
 import type { Group, GroupInput, Person, Role } from './domain';
 import type { EventInput, EventResponse, SharedCalendar } from './activity';
 import type { ExecutiveSnapshot } from './governance';
+import type { OfficialContent } from './officialContent';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -49,6 +50,13 @@ type Database = {
       tz_save_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_input: EventInput; p_create: boolean }; Returns: undefined };
       tz_respond_shared_event: { Args: GroupIdentifier & { p_event_id: string; p_response: EventResponse }; Returns: undefined };
       tz_cancel_shared_event: { Args: GroupIdentifier & { p_event_id: string }; Returns: undefined };
+      tz_group_official_content: { Args: GroupIdentifier; Returns: OfficialContent };
+      tz_submit_decree: {
+        Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
+        Returns: undefined;
+      };
+      tz_decide_decree: { Args: GroupIdentifier & { p_proposal_id: string; p_approved: boolean }; Returns: undefined };
+      tz_publish_communication: { Args: GroupIdentifier & { p_title: string; p_text: string }; Returns: undefined };
       tz_join_group: { Args: { p_group_id?: string; p_code?: string }; Returns: SharedGroupJoin };
       tz_vote_on_admission: { Args: AdmissionIdentifier & { p_vote: 'yes' | 'no' }; Returns: unknown };
       tz_decide_admission: { Args: AdmissionIdentifier & { p_approved: boolean }; Returns: unknown };
@@ -58,7 +66,7 @@ type Database = {
         Returns: { groupId: string; executiveRevision: number };
       };
       tz_update_group_identity: {
-        Args: GroupIdentifier & { p_identity: Partial<Record<'photo' | 'flag' | 'anthem', string | null>> };
+        Args: GroupIdentifier & { p_identity: Partial<Record<'name' | 'description' | 'photo' | 'flag' | 'anthem', string | null>> };
         Returns: { groupId: string };
       };
     };
