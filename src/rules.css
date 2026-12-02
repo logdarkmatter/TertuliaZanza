@@ -39,9 +39,7 @@
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.rules-section__empty,
-.rules-section__access { color: var(--muted); line-height: 1.5; }
-.rules-section__access { margin-top: .8rem; font-size: .9rem; }
+.rules-section__empty { color: var(--muted); line-height: 1.5; }
 
 .rules-version__byline {
   margin: .25rem 0 0;
@@ -89,6 +87,7 @@
 .rules-editor__fields { display: grid; gap: .75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .rules-editor__field { display: grid; gap: .35rem; min-width: 0; font-size: .92rem; font-weight: 700; }
 .rules-editor__field input,
+.rules-editor__field select,
 .rules-text-editor textarea {
   width: 100%;
   min-width: 0;
@@ -130,6 +129,8 @@
 }
 .rules-editor__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .rules-editor__error { color: #a02732; font-size: .9rem; }
+.constitution-ballot__duration { max-width: 13rem; }
+.constitution-ballot__proposal { margin-top: 0; }
 
 .rules-creation__body { display: grid; gap: .85rem; padding-top: .8rem; }
 .rules-creation__draft {
@@ -149,7 +150,7 @@
   background: var(--control-bg);
 }
 
-:root[data-theme='dark'] :is(.rules-editor__field input, .rules-text-editor textarea) {
+:root[data-theme='dark'] :is(.rules-editor__field input, .rules-editor__field select, .rules-text-editor textarea) {
   border-color: var(--control-line);
   background: var(--control-bg);
 }

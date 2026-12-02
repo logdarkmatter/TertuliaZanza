@@ -22,12 +22,12 @@ import type { GroupIdentityChanges } from './GroupDetail';
 import { ElectionSummary } from './ElectionSummary';
 import { ElectionsPanel } from './ElectionsPanel';
 import { ExecutivePanel } from './ExecutivePanel';
-import { GroupConstitutionPanel } from './GroupRulesPanel';
+import { GroupConstitutionPanel } from './GroupConstitutionPanel';
 import { GroupOfficialPanel } from './GroupOfficialPanel';
 import { AvatarImage } from './ProfileAvatar';
 import { nominationError, PresidentialDrafts, PresidentialInvitation } from './PresidentialNominations';
 import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
-import type { Decree } from './rules';
+import type { Decree, RuleVersion } from './rules';
 import {
   canCloseGroup, closeGroup, createGroup, currentUser, formatModel, getCover, getDemoPeople, getGroupLeaderId, isGroupMember, isPlatformAdmin,
   joinByCode, joinGroup, leaveGroup,
@@ -424,7 +424,7 @@ function GroupTabs({ group, section }: { group: Group; section: GroupSection }) 
 }
 
 function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, saveExecutive, handover, client, sharedCalendar, sharedElections,
-  administrator, isHosted, legacyDecrees, refreshGroups, ...props }: GroupFeatureProps & {
+  administrator, isHosted, legacyDecrees, legacyConstitution, refreshGroups, ...props }: GroupFeatureProps & {
   section: GroupSection; eventId?: string; noticeId?: string; invitation?: ReactNode; admission?: HostedAdmission;
   saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean; isHosted: boolean;
   handover?: (successorId: string) => Promise<string | undefined>;
@@ -432,6 +432,7 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
   sharedCalendar?: HostedCalendarActions;
   sharedElections?: SharedElections;
   legacyDecrees?: Decree[];
+  legacyConstitution?: RuleVersion[];
   refreshGroups: () => Promise<void>;
 }) {
   const localNotice = isHosted && <p className="group-detail__muted">As alterações nesta área ficam neste navegador.</p>;
@@ -445,7 +446,8 @@ function GroupSectionPanel({ section, eventId, noticeId, invitation, admission, 
       return <GroupOfficialPanel {...props} section={section} client={client} legacyDecrees={legacyDecrees} noticeId={noticeId}
         communicationsLabel={communicationsLabels[props.group.model]} />;
     case 'constitution':
-      return <>{localNotice}<GroupConstitutionPanel {...props} /></>;
+      return <GroupConstitutionPanel groupId={props.group.id} client={client} savedVersions={props.group.rules?.constitution}
+        localVersions={legacyConstitution} />;
     case 'elections':
       return <ElectionsPanel {...props} shared={sharedElections} />;
     case 'motions':
@@ -550,7 +552,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const state: State = account ? { groups: (workspace?.groups ?? []).map((group) => {
     const local = browserFeatures[group.id];
     if (group.archived || !isGroupMember(group, account.profile.id)) return group;
-    return { ...group, activity: local?.activity ?? group.activity, rules: local?.rules ?? group.rules, sharedCalendar: calendars[group.id] };
+    return { ...group, activity: local?.activity ?? group.activity, sharedCalendar: calendars[group.id] };
   }) } : demoState;
   const people = account ? workspace?.people ?? [] : getDemoPeople(demoState);
   const activeActor: Person | undefined = account
@@ -985,6 +987,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
                   client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)} sharedElections={sharedElections}
                   refreshGroups={refresh}
                   legacyDecrees={browserFeatures[visibleGroup.id]?.rules?.decrees}
+                  legacyConstitution={browserFeatures[visibleGroup.id]?.rules?.constitution}
                   handover={account ? (successorId) => updateSharedGroup(account.client.rpc('tz_handover_group', {
                     p_group_id: visibleGroup.id, p_successor_id: successorId, p_expected_revision: visibleGroup.executiveRevision ?? 0,
                   }), 'Cargo passado. Já podes sair pela Visão geral.') : undefined}

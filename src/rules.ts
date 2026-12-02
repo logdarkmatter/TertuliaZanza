@@ -81,16 +81,6 @@ export function reviseDecree(rules: GroupRules | undefined, id: string, previous
   return { ...current, decrees: current.decrees.map((entry) => entry.id === id ? updated : entry) };
 }
 
-export function publishConstitution(rules: GroupRules | undefined, text: string, previousVersion: number, actor: RuleAuthor): GroupRules {
-  const current = rules ?? emptyRules();
-  const latest = current.constitution.at(-1);
-  if ((latest?.version ?? 0) !== previousVersion) throw new Error('Há uma versão mais recente. Abre de novo a edição.');
-
-  const normalized = constitutionText(text);
-  if (latest?.text === normalized) throw new Error('Altera o texto antes de publicar uma nova versão.');
-  return { ...current, constitution: [...current.constitution, buildVersion(normalized, previousVersion + 1, actor)] };
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }

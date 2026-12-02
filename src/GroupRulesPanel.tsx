@@ -1,29 +1,19 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import { BookOpen, FileText, Pencil, Plus } from 'lucide-react';
-import { canManageGroup, canManageGroupOperations, isGroupMember } from './domain';
-import type { Group, GroupFeatureProps, Person } from './domain';
+import { FileText, Pencil, Plus } from 'lucide-react';
+import { canManageGroup, canManageGroupOperations } from './domain';
+import type { GroupFeatureProps } from './domain';
 import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
-import {
-  constitutionTextLimit, decreeTextLimit, decreeTitleLimit, publishConstitution,
-} from './rules';
-import type { Decree, GroupRules, RuleVersion } from './rules';
+import { decreeTextLimit, decreeTitleLimit } from './rules';
+import type { Decree, RuleVersion } from './rules';
 import type { DecreeSubmission, OfficialContent } from './officialContent';
 import './rules.css';
-
-type UpdateRules = (apply: (rules: GroupRules | undefined) => GroupRules, message: string) => string | undefined;
-type RulesSectionProps = { rules?: GroupRules; canEdit: boolean; actor: Person; updateRules: UpdateRules };
 
 const publishDate = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
 });
 
-function editingAccess(model: Group['model']) {
-  if (model === 'monarchy') return 'O rei e o regente podem editar a constituição.';
-  return 'O presidente e o presidente interino podem editar a constituição.';
-}
-
-function VersionByline({ version }: { version: RuleVersion }) {
+export function VersionByline({ version }: { version: RuleVersion }) {
   return (
     <p className="rules-version__byline">
       Versão {version.version} <span aria-hidden="true">·</span> {version.authorName} <span aria-hidden="true">·</span>{' '}
@@ -32,7 +22,7 @@ function VersionByline({ version }: { version: RuleVersion }) {
   );
 }
 
-function VersionHistory({ versions }: { versions: (RuleVersion & { title?: string })[] }) {
+export function VersionHistory({ versions }: { versions: (RuleVersion & { title?: string })[] }) {
   if (versions.length < 2) return null;
 
   return (
@@ -176,83 +166,5 @@ export function DecreesSection({ group, actor, content, legacyDecrees, onSubmit,
         </details>
       )}
     </section>
-  );
-}
-
-function ConstitutionSection({ rules, canEdit, actor, updateRules }: RulesSectionProps) {
-  const [editor, setEditor] = useState<{ text: string; version: number } | null>(null);
-  const [error, setError] = useState('');
-  const headingId = useId();
-  const versions = rules?.constitution ?? [];
-  const latest = versions.at(-1);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editor) return;
-
-    const failure = updateRules(
-      (previous) => publishConstitution(previous, editor.text, editor.version, actor),
-      'Constituição publicada.',
-    );
-    if (failure) {
-      setError(failure);
-      return;
-    }
-    setEditor(null);
-  }
-
-  return (
-    <section className="rules-section" aria-labelledby={headingId}>
-      <div className="rules-section__heading">
-        <h2 id={headingId}><BookOpen size={23} aria-hidden="true" /> Constituição</h2>
-        {canEdit && !editor && (
-          <button type="button" className="button button--primary" onClick={() => {
-            setError('');
-            setEditor({ text: latest?.text ?? '', version: latest?.version ?? 0 });
-          }}>
-            {latest ? <Pencil size={15} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
-            {latest ? 'Editar constituição' : 'Criar constituição'}
-          </button>
-        )}
-      </div>
-
-      {canEdit && editor && (
-        <form className="rules-card rules-editor" onSubmit={submit} onChange={() => setError('')}>
-          <RuleTextEditor label="Texto da constituição" autoFocus required rows={8} maxLength={constitutionTextLimit} value={editor.text}
-            onChange={(text) => setEditor({ ...editor, text })} />
-          {error && <p className="rules-editor__error" role="alert">{error}</p>}
-          <div className="rules-editor__actions">
-            <button type="button" className="button button--quiet" onClick={() => setEditor(null)}>Cancelar</button>
-            <button type="submit" className="button button--primary">{latest ? 'Publicar nova versão' : 'Publicar constituição'}</button>
-          </div>
-        </form>
-      )}
-
-      {latest ? (
-        <article className="rules-card">
-          <VersionByline version={latest} />
-          <FormattedRuleText className="rules-version__text" value={latest.text} baseHeading={3} />
-          <VersionHistory versions={versions} />
-        </article>
-      ) : <p className="rules-card rules-section__empty">O grupo ainda não publicou uma constituição.</p>}
-    </section>
-  );
-}
-
-export function GroupConstitutionPanel({ group, actor, onUpdate }: GroupFeatureProps) {
-  if (!isGroupMember(group, actor.id)) return null;
-
-  const canEdit = canManageGroup(group, actor.id);
-  const updateRules: UpdateRules = (apply, message) => onUpdate((latest) => {
-    if (!canManageGroup(latest, actor.id)) throw new Error('O teu papel atual permite consultar as regras do grupo.');
-    return { ...latest, rules: apply(latest.rules) };
-  }, message);
-  const props = { rules: group.rules, canEdit, actor, updateRules };
-
-  return (
-    <div className="rules-panel">
-      <ConstitutionSection {...props} />
-      {!canEdit && <p className="rules-section__access">{editingAccess(group.model)}</p>}
-    </div>
   );
 }
