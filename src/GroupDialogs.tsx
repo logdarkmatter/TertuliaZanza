@@ -49,6 +49,8 @@ function DialogFrame({ title, description, icon, onClose, children, compact, pen
       aria-labelledby={headingId}
       aria-describedby={descriptionId}
       onCancel={(event) => {
+        // File inputs also emit a cancel event that bubbles to the dialog.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         if (!pending) onClose();
       }}
