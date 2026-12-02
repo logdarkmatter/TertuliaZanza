@@ -19,7 +19,8 @@ import { AdmissionApplicantView, GroupAdmissionsPanel, MyAdmissionRequests } fro
 import { CreateGroupDialog, JoinCodeDialog } from './GroupDialogs';
 import { GroupDetail, GroupInviteCard } from './GroupDetail';
 import { GroupMembersPanel } from './GroupMembersPanel';
-import { GroupMotionsPanel } from './GroupMotionsPanel';
+import { getGroupMotionsHref, GroupMotionsPanel } from './GroupMotionsPanel';
+import type { MotionView } from './GroupMotionsPanel';
 import { HelpPage, PublicHelpPage } from './HelpPage';
 import type { GroupIdentityChanges } from './GroupDetail';
 import { ElectionSummary } from './ElectionSummary';
@@ -55,7 +56,8 @@ import { ZanzaAwardPanel } from './ZanzaAwardPanel';
 type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'drafts';
 type AccessMode = 'login' | 'register';
 type Route = { page: Page } | {
-  page: 'group'; id: string; section: GroupSection; eventId?: string; noticeId?: string; agendaView?: 'polls'; electionView?: ElectionView;
+  page: 'group'; id: string; section: GroupSection; eventId?: string; noticeId?: string;
+  agendaView?: 'polls'; electionView?: ElectionView; motionView?: MotionView;
 }
   | { page: 'profile'; section: ProfileSection }
   | { page: 'join'; code: string } | { page: 'presidency'; token: string } | { page: AccessMode | 'help'; next?: string };
@@ -131,7 +133,8 @@ function readRoute(): Route {
     const agendaView = section === 'agenda' && !eventId && (params.get('view') === 'polls' || noticeId) ? 'polls' : undefined;
     const view = params.get('view');
     const electionView = section === 'elections' && (view === 'proposals' || view === 'voting' || view === 'results') ? view : undefined;
-    return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId, agendaView, electionView };
+    const motionView = section === 'motions' && (view === 'confidence' || view === 'censure' || view === 'results') ? view : undefined;
+    return { page: 'group', id: resolveGroupId(groupPath[1]), section, eventId, noticeId, agendaView, electionView, motionView };
   }
   return { page: 'home' };
 }
@@ -149,6 +152,7 @@ function destinationAfterAccess(route: Route): string | undefined {
   if (route.page === 'group') {
     if (route.agendaView === 'polls') return getGroupAgendaPollsHref(route.id, route.noticeId);
     if (route.section === 'elections') return getGroupElectionsHref(route.id, route.electionView, route.noticeId);
+    if (route.section === 'motions') return getGroupMotionsHref(route.id, route.motionView, route.noticeId);
     const link = route.eventId ? getGroupEventHref(route.id, route.eventId) : groupLink(route, route.section);
     return route.noticeId ? `${link}?${new URLSearchParams({ notice: route.noticeId })}` : link;
   }
@@ -491,9 +495,10 @@ function GroupTabs({ group, section, actorId }: { group: Group; section: GroupSe
   );
 }
 
-function GroupSectionPanel({ section, eventId, noticeId, agendaView, electionView, invitation, admission, saveExecutive, handover, saveTerm, client, sharedCalendar, sharedElections,
+function GroupSectionPanel({ section, eventId, noticeId, agendaView, electionView, motionView, invitation, admission, saveExecutive, handover, saveTerm, client, sharedCalendar, sharedElections,
   administrator, legacyDecrees, legacyConstitution, refreshGroups, ...props }: GroupFeatureProps & {
-  section: GroupSection; eventId?: string; noticeId?: string; agendaView?: 'polls'; electionView?: ElectionView; invitation?: ReactNode; admission?: HostedAdmission;
+  section: GroupSection; eventId?: string; noticeId?: string; agendaView?: 'polls'; electionView?: ElectionView; motionView?: MotionView;
+  invitation?: ReactNode; admission?: HostedAdmission;
   saveExecutive?: (group: Group, success?: string) => Promise<string | undefined>; administrator: boolean;
   handover?: (successorId: string) => Promise<string | undefined>;
   saveTerm?: (months: number) => Promise<string | undefined>;
@@ -523,7 +528,7 @@ function GroupSectionPanel({ section, eventId, noticeId, agendaView, electionVie
       return <ElectionsPanel {...props} shared={sharedElections} councilHref={groupLink(props.group, 'executive-council')} view={electionView} noticeId={noticeId} />;
     case 'motions':
       return <GroupMotionsPanel group={props.group} client={client} refreshGroups={refreshGroups}
-        electionsHref={groupLink(props.group, 'elections')} noticeId={noticeId} />;
+        electionsHref={groupLink(props.group, 'elections')} noticeId={noticeId} view={motionView} />;
     case 'zanza-award':
       return <ZanzaAwardPanel group={props.group} client={client} noticeId={noticeId} />;
     case 'executive':
@@ -532,7 +537,7 @@ function GroupSectionPanel({ section, eventId, noticeId, agendaView, electionVie
       return <ExecutivePanel {...props} administrator={administrator} client={client} onSaveExecutive={saveExecutive} onHandover={handover} onSaveTerm={saveTerm}
         section={section === 'executive' ? 'management' : section === 'executive-council' ? 'council' : 'history'}
         managementHref={groupLink(props.group, 'executive')} historyHref={groupLink(props.group, 'executive-history')}
-        councilHref={groupLink(props.group, 'executive-council')} motionsHref={groupLink(props.group, 'motions')}
+        councilHref={groupLink(props.group, 'executive-council')} motionsHref={getGroupMotionsHref(props.group.id, 'confidence')}
         onRefreshGroup={refreshGroups} noticeId={noticeId} />;
     case 'agenda':
       return <GroupActivityPanel {...props} section={section} eventId={eventId} noticeId={noticeId} agendaView={agendaView} client={client} sharedCalendar={sharedCalendar} />;
@@ -1066,7 +1071,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
               ) : undefined}>
               {(joined || executiveAdministrator) && route.section !== 'overview' ? (
                 <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
-                  eventId={route.eventId} noticeId={route.noticeId} agendaView={route.agendaView} electionView={route.electionView}
+                  eventId={route.eventId} noticeId={route.noticeId} agendaView={route.agendaView} electionView={route.electionView} motionView={route.motionView}
                   group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
                   administrator={administrator} saveExecutive={account ? saveSharedExecutive : undefined}
                   client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)} sharedElections={sharedElections}

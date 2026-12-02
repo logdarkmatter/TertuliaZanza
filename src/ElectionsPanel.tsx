@@ -318,7 +318,7 @@ export function ElectionsPanel({ group, actor, onUpdate, shared, councilHref, vi
   return (
     <section className="gv-panel" aria-labelledby="gv-election-title">
       <div className="gv-heading"><Vote size={24} aria-hidden="true" /><h2 id="gv-election-title">Eleições</h2></div>
-      <nav className="election-tabs" aria-label="Secções das eleições">
+      <nav className="gv-section-nav" aria-label="Secções das eleições">
         {electionTabs.map(({ view: tabView, label, icon: Icon }) => <a key={tabView}
           href={getGroupElectionsHref(group.id, tabView)} aria-current={currentView === tabView ? 'page' : undefined}>
           <Icon size={17} aria-hidden="true" /> {label}
