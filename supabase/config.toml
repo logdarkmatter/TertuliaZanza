@@ -1,4 +1,12 @@
 project_id = "tertulia-zanza"
 
+[auth.email.template.confirmation]
+subject = "Confirma o teu e-mail · Tertúlia Zanza"
+content_path = "./supabase/templates/confirm-signup.html"
+
+[auth.email.template.email_change]
+subject = "Confirma a alteração de e-mail · Tertúlia Zanza"
+content_path = "./supabase/templates/confirm-email-change.html"
+
 [functions.send-event-reminders]
 verify_jwt = false
