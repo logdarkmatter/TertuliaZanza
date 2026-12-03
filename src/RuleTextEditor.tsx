@@ -202,7 +202,7 @@ type RuleTextEditorProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  maxLength: number;
+  maxLength?: number;
   rows: number;
   id?: string;
   required?: boolean;
@@ -217,7 +217,8 @@ export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, re
   const fieldId = id ?? generatedId;
   const listHelpId = `${fieldId}-list-help`;
   const countId = `${fieldId}-length`;
-  const descriptionIds = [listHelpId, showCharacterCount && countId, error && `${fieldId}-error`].filter(Boolean).join(' ');
+  const hasCharacterCount = showCharacterCount && maxLength !== undefined;
+  const descriptionIds = [listHelpId, hasCharacterCount && countId, error && `${fieldId}-error`].filter(Boolean).join(' ');
   const textarea = useRef<HTMLTextAreaElement>(null);
   const selection = useRef<TextSelection | null>(null);
   const [message, setMessage] = useState('');
@@ -234,7 +235,7 @@ export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, re
     const field = textarea.current;
     if (!field) return;
     const next = formatSelection({ value, start: field.selectionStart, end: field.selectionEnd }, format);
-    if (next.value.length > maxLength) {
+    if (maxLength !== undefined && next.value.length > maxLength) {
       setMessage('Encurta o texto antes de aplicar esta formatação.');
       field.focus();
       return;
@@ -264,7 +265,7 @@ export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, re
         maxLength={maxLength} value={value} onBlur={onBlur} aria-invalid={error ? true : undefined}
         aria-describedby={descriptionIds}
         onChange={(event) => { setMessage(''); onChange(event.target.value); }} />
-      {showCharacterCount && <p id={countId} className="rules-text-editor__count">{value.length} / {maxLength} caracteres</p>}
+      {hasCharacterCount && <p id={countId} className="rules-text-editor__count">{value.length} / {maxLength} caracteres</p>}
       <FieldError id={`${fieldId}-error`} error={error} />
       {message && <p className="rules-editor__error" role="status">{message}</p>}
       <details className="rules-text-editor__preview">

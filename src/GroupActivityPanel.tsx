@@ -21,6 +21,7 @@ import type { AccountClient } from './supabase';
 import { reopenCommunicationEvent } from './officialContent';
 import { getDemoOfficialNotifications, getOfficialNotificationLink, isAdmissionActionNotice, useOfficialNotifications } from './officialNotifications';
 import { PersonAvatar } from './ProfileAvatar';
+import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
 import './activity.css';
 
 const calendarDate = new Intl.DateTimeFormat('pt-PT', {
@@ -177,17 +178,17 @@ function DiscussionPost({ post, editable, onEdit, onDelete }: {
         {post.editedAt && <span className="activity-discussion-post__edited">Editada</span>}
       </div>
       {draft !== undefined ? (
-        <form className="activity-event-form" onSubmit={submitEdit}>
-          <label>Editar publicação
-            <textarea aria-label="Editar publicação" value={draft} rows={2} disabled={busy}
-              onChange={(input) => { setDraft(input.target.value); setError(undefined); }} autoFocus required />
-          </label>
+        <form className="activity-event-form activity-discussion-editor" onSubmit={submitEdit}>
+          <fieldset className="rules-editor__fields" disabled={busy}>
+            <RuleTextEditor label="Editar publicação" value={draft} rows={3} autoFocus required
+              onChange={(value) => { setDraft(value); setError(undefined); }} />
+          </fieldset>
           <div className="activity-actions">
             <button type="submit" className="button button--primary" disabled={!draft.trim() || busy}>Guardar publicação</button>
             <button type="button" className="button button--quiet" disabled={busy} onClick={() => { setDraft(undefined); setError(undefined); }}>Cancelar</button>
           </div>
         </form>
-      ) : <p className="activity-copy">{post.text}</p>}
+      ) : <FormattedRuleText className="activity-discussion-post__body" value={post.text} />}
       {editable && draft === undefined && (confirming ? (
         <div className="activity-post">
           <p className="activity-copy">Queres apagar esta publicação?</p>
@@ -260,11 +261,11 @@ function EventDiscussion({ group, actor, onUpdate, event, expanded, social }: Gr
             })}
           </ol>
         ) : canWrite && <p className="activity-event-disclosure__empty">Ainda não há publicações neste evento.</p>}
-        {canWrite && <form className="activity-event-form" onSubmit={submit}>
-          <label>Escreve uma publicação
-            <textarea value={message} rows={2} disabled={busy}
-              onChange={(input) => { postId.current = undefined; setMessage(input.target.value); setError(undefined); }} required />
-          </label>
+        {canWrite && <form className="activity-event-form activity-discussion-editor" onSubmit={submit}>
+          <fieldset className="rules-editor__fields" disabled={busy}>
+            <RuleTextEditor label="Escreve uma publicação" value={message} rows={3} required
+              onChange={(value) => { postId.current = undefined; setMessage(value); setError(undefined); }} />
+          </fieldset>
           {error && <p className="activity-error" role="alert">{error}</p>}
           <div className="activity-actions">
             <button type="submit" className="button button--primary" disabled={!message.trim() || busy}>Publicar</button>

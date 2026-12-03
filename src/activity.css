@@ -156,7 +156,7 @@
   border-top: 1px solid var(--line);
 }
 .activity-event-disclosure { min-width: 0; }
-.activity-event-disclosure summary,
+.activity-event-disclosure > summary,
 .agenda-polls__history summary {
   display: flex;
   align-items: center;
@@ -170,10 +170,10 @@
   list-style: none;
   cursor: pointer;
 }
-:is(.activity-event-disclosure, .agenda-polls__history) summary::-webkit-details-marker { display: none; }
-:is(.activity-event-disclosure, .agenda-polls__history) summary:hover { background: var(--hover-bg); }
-:is(.activity-event-disclosure, .agenda-polls__history) summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-:is(.activity-event-disclosure, .agenda-polls__history) summary svg { flex: none; }
+:is(.activity-event-disclosure > summary, .agenda-polls__history summary)::-webkit-details-marker { display: none; }
+:is(.activity-event-disclosure > summary, .agenda-polls__history summary):hover { background: var(--hover-bg); }
+:is(.activity-event-disclosure > summary, .agenda-polls__history summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.activity-event-disclosure > summary, .agenda-polls__history summary) svg { flex: none; }
 .activity-event-disclosure__count {
   padding: .1rem .42rem;
   border-radius: 1rem;
@@ -216,6 +216,14 @@
 }
 .activity-event-discussion button:disabled { opacity: .6; cursor: default; }
 .activity-discussion-post__edited { color: var(--muted); font-size: .78rem; }
+.activity-discussion-post__body { line-height: 1.55; }
+.activity-discussion-editor textarea { font-size: 1rem; }
+.activity-discussion-editor .activity-actions > .button { min-height: 2.75rem; }
+.activity-discussion-editor .rules-text-editor__preview > summary { min-height: 2.75rem; padding-block: .7rem; }
+@media (max-width: 540px) {
+  .activity-discussion-editor .rules-text-editor__tools > button { width: 2.75rem; height: 2.75rem; }
+  .activity-discussion-editor .activity-actions > .button:only-child { flex: 1 1 100%; }
+}
 .activity-discussion-post__tools { display: flex; flex-wrap: wrap; gap: .45rem; }
 .activity-discussion-post__tools button {
   min-height: 2rem;
