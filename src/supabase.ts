@@ -97,6 +97,7 @@ type Database = {
       tz_support_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
       tz_withdraw_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
       tz_vote_zanza_award: { Args: GroupIdentifier & { p_round_id: string; p_candidate_id: string }; Returns: undefined };
+      tz_accredit_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
       tz_group_zanza_council: { Args: GroupIdentifier; Returns: ZanzaCouncilState };
       tz_nominate_zanza_council: { Args: GroupIdentifier & { p_nominees: Record<string, string>; p_duration_minutes: number }; Returns: undefined };
       tz_vote_zanza_council: { Args: GroupIdentifier & { p_nominee_id: string; p_approved: boolean }; Returns: undefined };

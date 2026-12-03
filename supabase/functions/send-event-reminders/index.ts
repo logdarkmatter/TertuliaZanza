@@ -20,6 +20,16 @@ type Communication = Delivery & {
   body: string;
 };
 
+type ZanzaAward = Delivery & {
+  roundId: string;
+  phase: 'open' | 'closed';
+  closesAt: string;
+  isOpen: boolean;
+  annual: boolean;
+  outcome: 'won' | 'tie' | 'no-votes' | 'winner-left' | null;
+  winnerName: string | null;
+};
+
 const dateFormat = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Lisbon',
 });
@@ -46,6 +56,36 @@ function communicationMessage(payload: Communication, url: URL) {
       payload.title,
       payload.body,
       `Ver comunicado na Tertúlia Zanza: ${url.href}`,
+    ].join('\n\n'),
+  };
+}
+
+function zanzaAwardMessage(payload: ZanzaAward, url: URL) {
+  url.hash = `/groups/${encodeURIComponent(payload.groupId)}/zanza-award?${new URLSearchParams({ notice: payload.roundId })}`;
+  if (payload.phase === 'open') {
+    const deadline = dateFormat.format(new Date(payload.closesAt));
+    return {
+      subject: `Abriu a votação · ${payload.title} · ${payload.groupName}`,
+      text: [
+        `A votação do ${payload.title} abriu no grupo «${payload.groupName}».`,
+        payload.isOpen && 'Todos os membros são chamados a votar. O teu voto é anónimo.',
+        payload.isOpen && (payload.annual
+          ? `Fecha quando todos os membros votarem ou até ${deadline} (hora de Lisboa).`
+          : `Prazo de votação: ${deadline} (hora de Lisboa).`),
+        `${payload.isOpen ? 'Abrir a votação' : 'Ver a edição'} na Tertúlia Zanza: ${url.href}`,
+      ].filter(Boolean).join('\n\n'),
+    };
+  }
+  const result = payload.winnerName ? `Vencedor: ${payload.winnerName}.`
+    : payload.outcome === 'tie' ? 'A votação terminou empatada.'
+      : payload.outcome === 'winner-left' ? 'O candidato mais votado saiu do grupo.'
+        : 'A votação terminou sem votos.';
+  return {
+    subject: `Votação encerrada · ${payload.title} · ${payload.groupName}`,
+    text: [
+      `A votação do ${payload.title} terminou no grupo «${payload.groupName}».`,
+      result,
+      `Ver resultado na Tertúlia Zanza: ${url.href}`,
     ].join('\n\n'),
   };
 }
@@ -162,17 +202,20 @@ Deno.serve(async (request) => {
   }
 
   try {
-    const [reminders, communications] = await Promise.allSettled([
+    const [reminders, communications, awards] = await Promise.allSettled([
       dispatch('tz_claim_event_reminders', 'tz_load_event_reminder', 'tz_complete_event_reminder', reminderMessage),
       dispatch('tz_claim_communication_emails', 'tz_load_communication_email', 'tz_complete_communication_email', communicationMessage),
+      dispatch('tz_claim_zanza_award_emails', 'tz_load_zanza_award_email', 'tz_complete_zanza_award_email', zanzaAwardMessage),
     ]);
     const reminderStats = reminders.status === 'fulfilled' ? reminders.value
       : { claimed: 0, sent: 0, failed: 0, error: 'Reminder queue is unavailable.' };
     const communicationStats = communications.status === 'fulfilled' ? communications.value
       : { claimed: 0, sent: 0, failed: 0, error: 'Communication email queue is unavailable.' };
-    const unavailable = reminders.status === 'rejected' || communications.status === 'rejected';
-    return Response.json({ ...reminderStats, communications: communicationStats }, {
-      status: unavailable ? 503 : reminderStats.failed || communicationStats.failed ? 502 : 200,
+    const awardStats = awards.status === 'fulfilled' ? awards.value
+      : { claimed: 0, sent: 0, failed: 0, error: 'Zanza award email queue is unavailable.' };
+    const unavailable = reminders.status === 'rejected' || communications.status === 'rejected' || awards.status === 'rejected';
+    return Response.json({ ...reminderStats, communications: communicationStats, awards: awardStats }, {
+      status: unavailable ? 503 : reminderStats.failed || communicationStats.failed || awardStats.failed ? 502 : 200,
     });
   } finally {
     transport.close();

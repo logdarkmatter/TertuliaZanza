@@ -5,7 +5,7 @@ import type { Group } from './domain';
 import type { AccountClient } from './supabase';
 
 export type OfficialNotification = {
-  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'expulsion-open' | 'expulsion-result'
+  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'zanza-award-closed' | 'expulsion-open' | 'expulsion-result'
     | 'motion-support' | 'confidence-open' | 'censure-open' | 'confidence-result' | 'censure-result'
     | 'constitution-open' | 'constitution-result' | 'admission-vote' | 'admission-president' | 'admission-king'
     | 'admission-approved' | 'admission-rejected' | 'member-joined'
@@ -31,6 +31,7 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   proposal: { label: 'Proposta de decreto para aprovação', section: 'decrees' },
   'zanza-award-open': { label: 'Votação do Zanza de Ouro aberta', section: 'zanza-award' },
   'zanza-award-winner': { label: 'Vencedor do Zanza de Ouro', section: 'zanza-award' },
+  'zanza-award-closed': { label: 'Votação do Zanza de Ouro encerrada', section: 'zanza-award' },
   'expulsion-open': { label: 'Votação de expulsão aberta', section: 'members/expulsions' },
   'expulsion-result': { label: 'Resultado da expulsão', section: 'members/expulsions' },
   'motion-support': { label: 'Moção de censura à procura de apoios', section: 'motions' },

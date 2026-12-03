@@ -57,6 +57,7 @@ Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check 
    37. [20261202032000_date_legacy_minister_journeys.sql](supabase/migrations/20261202032000_date_legacy_minister_journeys.sql) dates recovered minister assignments while preserving verified election dates. It requires the minister backfill migration in step 35.
    38. [20261202033000_add_presidential_mandate_nicknames.sql](supabase/migrations/20261202033000_add_presidential_mandate_nicknames.sql) opens nominations for outgoing presidents at the end of a regular mandate, adds anonymous voting and bell links, and records the winner in executive history and the member journey.
    39. [20261202034000_expose_group_founding_dates.sql](supabase/migrations/20261202034000_expose_group_founding_dates.sql) exposes an optional historical founding date without changing the app creation time or the active mandate.
+   40. [20261203000000_schedule_and_accredit_zanza_awards.sql](supabase/migrations/20261203000000_schedule_and_accredit_zanza_awards.sql) schedules the December ballot, closes it when all current members vote or at the deadline, and adds presidential accreditation and opening and closing alerts.
 
    ```sh
    supabase login
@@ -109,6 +110,11 @@ New passwords in the app require at least eight characters with uppercase and lo
 2. Deploy the updated [`send-event-reminders` function source](supabase/functions/send-event-reminders/index.ts) over the existing Supabase Edge Function. It uses the same secrets and scheduled job, which runs every five minutes.
 3. Publish a new communication in a test group. Members with confirmed e-mail addresses should receive the message and a link that opens it. The communication should also appear in the in-app notification bell. The function reports communication delivery counts under `communications`.
 
+### Enable Zanza de Ouro emails
+
+1. Apply the annual award migration in the Supabase SQL Editor. Its scheduler also opens the current edition for eligible groups when applied during the December voting window.
+2. Deploy [the updated `send-event-reminders` source](supabase/functions/send-event-reminders/index.ts) over the existing Supabase Edge Function. Keep the existing SMTP secrets and scheduled invocation. The function reports award email delivery counts under `awards`.
+
 ### Deploy to Vercel
 
 1. In Vercel, create a **New Project**, connect GitHub, and choose **Import** for the existing repository. Select the **Vite** preset, use the repository root, and set `npm run build` as the build command and `dist` as the output directory. [Import a Git repository](https://vercel.com/docs/git#deploying-a-git-repository) · [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)
@@ -151,7 +157,7 @@ New passwords in the app require at least eight characters with uppercase and lo
 - The notification bell links members to the Council when its term ends. It links the newly elected president to the nomination form until the first slate is submitted.
 - Members who can manage the agenda can open a poll with two to eight options for one hour to 30 days, on its own or linked to a shared event. Group members at opening each have one anonymous vote while they are still members. Counts and any simple-majority winner appear after the deadline. The bell opens the specific poll for opening and result notices.
 - Avatar circles display the member's profile photo where the viewer has group access. Initials are the fallback. The profile uses the first and last names to suggest initials. Members can set up to four letters in **Iniciais do perfil**. Clearing the field restores the suggestion.
-- In **Zanza de Ouro**, groups vote for the previous completed calendar year in Lisbon. The sitting president or king opens voting directly. In an assembly, at least 51% of current members must endorse opening. The electorate is set when voting opens. Votes are secret, totals are shown after the deadline, and the member with the most votes wins. A tie allows a runoff among the tied candidates who are still members. Winner and round history stay attached to the group by year.
+- In **Zanza de Ouro**, the current year's ballot opens automatically on December 1 in Lisbon. Every current member can see the ballot and cast one secret vote. The ballot closes when everyone has voted or at 23:59 on December 31, Lisbon time. Submitted votes determine the winner and a tie is recorded without a winner. In presidential groups, the sitting president can formally accredit an announced winner in the history. Opening and closing alerts link to the exact round in the bell and by email.
 - Group anthems accept audio or MP4. Hosted MP4 uploads use a private Storage bucket and support up to 25 MB per video. The editor keeps the 1.5 MB combined limit for inline images and audio. The project-wide Storage limit must allow the MP4 bucket size. [Supabase Storage limits](https://supabase.com/docs/guides/storage/uploads/file-limits)
 
 ### Assign a platform administrator
