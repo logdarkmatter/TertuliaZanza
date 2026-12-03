@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { ArrowRight, CalendarDays, Clock3, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Maximize2, Music2, Pencil, UserRoundPlus, Users, X } from 'lucide-react';
 import { getGroupEventHref, getGroupEvents, getLisbonDate } from './activity';
 import { canManageGroupOperations, formatModel, getCover, getGroupLeaderId, governance, groupDescriptionLimit, type Group, type GroupFeatureProps, type Person } from './domain';
 import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
@@ -319,15 +319,17 @@ function LeaveGroupAction({ group, onLeave }: { group: Group; onLeave: NonNullab
   );
 }
 
-export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup, client, noticeId, calendarError }: GroupDetailProps) {
+function GroupCover({ group, compact }: { group: Group; compact: boolean }) {
+  const viewer = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cover = getCover(group);
   const privateGroup = group.visibility === 'private';
   const VisibilityIcon = privateGroup ? LockKeyhole : Globe2;
-  const memberCount = group.memberCount ?? group.members.length;
 
   return (
-    <article className="group-detail" aria-labelledby="group-detail-title">
-      <header className={`group-detail__cover${children ? ' group-detail__cover--compact' : ''}`}>
-        <img src={getCover(group)} alt="" />
+    <>
+      <header className={`group-detail__cover${compact ? ' group-detail__cover--compact' : ''}`}>
+        <img src={cover} alt="" />
         <div className="group-detail__cover-content">
           <span className="group-detail__visibility">
             <VisibilityIcon size={16} aria-hidden="true" />{privateGroup ? 'Privado' : 'Público'}
@@ -335,7 +337,34 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
           <h1 id="group-detail-title">{group.name}</h1>
           {group.location && <p><MapPin size={16} aria-hidden="true" /> {group.location}</p>}
         </div>
+        <button ref={trigger} className="group-detail__cover-open" type="button" aria-label="Ver foto de capa" aria-haspopup="dialog"
+          onClick={() => viewer.current?.showModal()}>
+          <span><Maximize2 size={20} aria-hidden="true" /></span>
+        </button>
       </header>
+      <dialog ref={viewer} className="group-cover-viewer" aria-label="Foto de capa"
+        onClose={() => trigger.current?.focus({ preventScroll: true })}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}>
+        <div className="group-cover-viewer__toolbar">
+          <span>Foto de capa</span>
+          <button type="button" aria-label="Fechar foto de capa" onClick={() => viewer.current?.close()}>
+            <X size={22} aria-hidden="true" />
+          </button>
+        </div>
+        <img className="group-cover-viewer__image" src={cover} alt={`Foto de capa de ${group.name}`} loading="lazy" />
+      </dialog>
+    </>
+  );
+}
+
+export function GroupDetail({ group, joined, actor, navigation, overviewActions, children, onJoin, onUpdate, onSaveIdentity, onCloseGroup, onLeaveGroup, client, noticeId, calendarError }: GroupDetailProps) {
+  const memberCount = group.memberCount ?? group.members.length;
+
+  return (
+    <article className="group-detail" aria-labelledby="group-detail-title">
+      <GroupCover key={group.id} group={group} compact={Boolean(children)} />
 
       {navigation}
       {children}
