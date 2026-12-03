@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { Archive, Crown, Globe2, KeyRound, Landmark, LockKeyhole, Plus, UsersRound, X } from 'lucide-react';
 import { FieldError, FieldLabel, RequiredMark } from './AccountFields';
 import { requiresAdmissionApproval } from './admissions';
-import { getGroupOfficeLimitMessage, governance, maximumGroupOffices, maximumGroupTermMonths } from './domain';
+import { getGroupOfficeLimitMessage, governance, groupDescriptionLimit, maximumGroupOffices, maximumGroupTermMonths } from './domain';
 import type { GroupInput, Model, Visibility } from './domain';
 import { useFormValidation } from './formValidation';
 import { IdentityMediaFields, useIdentityMedia } from './IdentityMediaFields';
@@ -265,10 +265,10 @@ export function CreateGroupDialog({ onClose, onSubmit, canInvitePresident, initi
                 placeholder="Ex. Clube do Pôr do Sol" />
               <FieldError id={`${fieldId}-name-error`} error={nameField.error} />
             </div>
-            <label className="td-field">
-              <span>Descrição <span className="td-optional" aria-hidden="true">Opcional</span></span>
-              <textarea name="description" rows={2} maxLength={360} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="O que é que junta este grupo de amigos?" />
-            </label>
+            <div className="group-description-editor">
+              <RuleTextEditor label="Descrição" rows={3} maxLength={groupDescriptionLimit} showCharacterCount value={description}
+                onChange={(value) => { setDescription(value); setFormError(''); }} placeholder="O que é que junta este grupo de amigos?" />
+            </div>
 
             <fieldset className="td-choices">
               <legend>Visibilidade <RequiredMark /></legend>

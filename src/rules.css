@@ -174,6 +174,11 @@
 .rules-text-editor__preview summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rules-text-editor__hint { color: var(--muted); font-size: .82rem; line-height: 1.4; }
 .rules-text-editor__count { justify-self: end; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.group-description-editor { min-width: 0; }
+.group-description-editor .rules-text-editor__preview > summary { min-height: 2.75rem; padding-block: .7rem; }
+@media (max-width: 540px) {
+  .group-description-editor .rules-text-editor__tools > button { width: 2.75rem; height: 2.75rem; }
+}
 .rules-text-editor__preview summary { color: var(--accent); font-size: .87rem; font-weight: 700; cursor: pointer; }
 .rules-text-editor__preview > :not(summary) {
   margin: .45rem 0 0;

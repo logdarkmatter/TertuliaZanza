@@ -10,6 +10,7 @@ export type Model = 'assembly' | 'monarchy' | 'presidential';
 export type Visibility = 'public' | 'private';
 export const maximumGroupOffices = 4;
 export const maximumGroupTermMonths = 12;
+export const groupDescriptionLimit = 360;
 
 export function isGroupTermMonths(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= maximumGroupTermMonths;

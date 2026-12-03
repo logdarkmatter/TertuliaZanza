@@ -35,6 +35,7 @@ import type { DecreeView } from './GroupRulesPanel';
 import { AvatarDirectory, PersonAvatar } from './ProfileAvatar';
 import { nominationError, PresidentialDrafts, PresidentialInvitation } from './PresidentialNominations';
 import { getGovernanceState, getNextElectionDeadline, settleDueElections } from './governance';
+import { getPlainRuleText } from './RuleTextEditor';
 import type { Decree, RuleVersion } from './rules';
 import {
   canCloseGroup, closeGroup, createGroup, currentUser, formatModel, getCover, getDemoPeople, getGroupLeaderId, isGroupMember, isPlatformAdmin,
@@ -284,7 +285,7 @@ function GroupCard({ group, onJoin }: { group: Group; onJoin?: () => void }) {
           {group.location && <span className="group-card__location"><MapPin size={13} />{group.location}</span>}
         </div>
         <h3><a className="group-card__link" href={groupLink(group)}>{group.name}</a></h3>
-        <p>{group.description || 'Ainda sem descrição.'}</p>
+        <p>{getPlainRuleText(group.description) || 'Ainda sem descrição.'}</p>
         <div className="group-card__bottom">
           <div className="group-card__members">
             {onJoin ? (
@@ -411,7 +412,7 @@ function Discover({ groups, actorId, onJoin }: { groups: Group[]; actorId: strin
   const [query, setQuery] = useState('');
   const term = searchText(query);
   const results = groups.filter((group) => group.visibility === 'public' &&
-    searchText(`${group.name} ${group.description} ${group.location ?? ''}`).includes(term));
+    searchText(`${group.name} ${getPlainRuleText(group.description)} ${group.location ?? ''}`).includes(term));
 
   return (
     <>

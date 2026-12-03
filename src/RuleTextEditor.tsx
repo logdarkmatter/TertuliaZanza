@@ -18,6 +18,7 @@ const tools = [
 
 const blockPrefix = /^[ \t]*(?:#{1,6}|[-+*]|\d+\.)[ \t]+/;
 const leadingWhitespace = /^[ \t]*/;
+const inlineMarkup = /(?<![\\*])(\*{1,3})([^*\s](?:[^*\n]*?[^*\s])?)\1(?!\*)/g;
 
 function indentWidth(indent: string) {
   return indent.replace(/\t/g, '    ').length;
@@ -91,9 +92,8 @@ function formatSelection({ value, start, end }: TextSelection, format: Format): 
 
 function inline(text: string): ReactNode[] {
   const elements: ReactNode[] = [];
-  const syntax = /(?<![\\*])(\*{1,3})([^*\s](?:[^*\n]*?[^*\s])?)\1(?!\*)/g;
   let cursor = 0;
-  for (const match of text.matchAll(syntax)) {
+  for (const match of text.matchAll(inlineMarkup)) {
     const [token, marks, content] = match;
     const index = match.index;
     if (index > cursor) elements.push(text.slice(cursor, index));
@@ -171,6 +171,18 @@ function getBlocks(value: string): Block[] {
 
 const headingTags = ['h3', 'h4', 'h5', 'h6'] as const;
 
+function getListText(list: ListBlock): string[] {
+  return list.items.flatMap(({ text, children }) => [text, ...children.flatMap(getListText)]);
+}
+
+export function getPlainRuleText(value: string) {
+  return getBlocks(value).flatMap((block) => {
+    if (block.type === 'paragraph') return block.lines;
+    if (block.type === 'heading') return [block.text];
+    return getListText(block);
+  }).map((line) => line.replace(inlineMarkup, '$2').trim()).join(' ');
+}
+
 function FormattedList({ list }: { list: ListBlock }) {
   const ListTag = list.type === 'numbers' ? 'ol' : 'ul';
   return <ListTag start={list.start}>
@@ -205,6 +217,7 @@ type RuleTextEditorProps = {
   maxLength?: number;
   rows: number;
   id?: string;
+  placeholder?: string;
   required?: boolean;
   autoFocus?: boolean;
   showCharacterCount?: boolean;
@@ -212,7 +225,7 @@ type RuleTextEditorProps = {
   onBlur?: () => void;
 };
 
-export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, required, autoFocus, showCharacterCount, error, onBlur }: RuleTextEditorProps) {
+export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, placeholder, required, autoFocus, showCharacterCount, error, onBlur }: RuleTextEditorProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const listHelpId = `${fieldId}-list-help`;
@@ -262,7 +275,7 @@ export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, re
       </div>
       <p className="rules-text-editor__hint" id={listHelpId}>Para criar uma sublista, seleciona as linhas e usa «Aumentar recuo».</p>
       <textarea ref={textarea} id={fieldId} required={required} autoFocus={autoFocus} rows={rows}
-        maxLength={maxLength} value={value} onBlur={onBlur} aria-invalid={error ? true : undefined}
+        maxLength={maxLength} placeholder={placeholder} value={value} onBlur={onBlur} aria-invalid={error ? true : undefined}
         aria-describedby={descriptionIds}
         onChange={(event) => { setMessage(''); onChange(event.target.value); }} />
       {hasCharacterCount && <p id={countId} className="rules-text-editor__count">{value.length} / {maxLength} caracteres</p>}

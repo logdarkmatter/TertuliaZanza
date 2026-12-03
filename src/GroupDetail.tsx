@@ -2,12 +2,13 @@ import { useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ArrowRight, CalendarDays, Clock3, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Music2, Pencil, UserRoundPlus, Users } from 'lucide-react';
 import { getGroupEventHref, getGroupEvents, getLisbonDate } from './activity';
-import { canManageGroupOperations, formatModel, getCover, getGroupLeaderId, governance, type Group, type GroupFeatureProps, type Person } from './domain';
+import { canManageGroupOperations, formatModel, getCover, getGroupLeaderId, governance, groupDescriptionLimit, type Group, type GroupFeatureProps, type Person } from './domain';
 import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { GroupAnthem } from './GroupAnthem';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
 import type { AccountClient } from './supabase';
 import { PersonAvatar } from './ProfileAvatar';
+import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
 import './detail.css';
 
 type GroupDetailProps = {
@@ -189,10 +190,10 @@ function IdentityEditor({ group, onSave, onClose, pending, onPendingChange, clie
           <span>Nome do grupo <span aria-hidden="true">*</span></span>
           <input required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
         </label>
-        <label className="td-field">
-          <span>Descrição</span>
-          <textarea maxLength={360} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
-        </label>
+        <div className="group-description-editor">
+          <RuleTextEditor label="Descrição" rows={3} maxLength={groupDescriptionLimit} showCharacterCount value={description}
+            onChange={(value) => { setDescription(value); setError(''); }} />
+        </div>
         <IdentityMediaFields editor={editor} />
       </fieldset>
       {error && <p className="td-error" role="alert">{error}</p>}
@@ -342,7 +343,7 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
       {!children && (group.description || group.foundedOn || !joined) && (
         <div className="group-detail__summary">
           <div>
-            {group.description && <p className="group-detail__description">{group.description}</p>}
+            {group.description && <FormattedRuleText className="group-detail__description" value={group.description} baseHeading={3} />}
             {group.foundedOn && <p className="group-detail__muted">Fundado a{' '}
               <time dateTime={group.foundedOn}>{meetingDate.format(new Date(`${group.foundedOn}T12:00:00Z`))}</time>
             </p>}
