@@ -217,12 +217,14 @@
 .activity-event-discussion button:disabled { opacity: .6; cursor: default; }
 .activity-discussion-post__edited { color: var(--muted); font-size: .78rem; }
 .activity-discussion-post__body { line-height: 1.55; }
-.activity-discussion-editor textarea { font-size: 1rem; }
-.activity-discussion-editor .activity-actions > .button { min-height: 2.75rem; }
-.activity-discussion-editor .rules-text-editor__preview > summary { min-height: 2.75rem; padding-block: .7rem; }
+.activity-event-description { max-width: 70ch; }
+.activity-rich-editor textarea { font-size: 1rem; }
+.activity-event-form.activity-rich-editor textarea[aria-invalid='true'] { border-color: var(--danger); }
+.activity-rich-editor .activity-actions > .button { min-height: 2.75rem; }
+.activity-rich-editor .rules-text-editor__preview > summary { min-height: 2.75rem; padding-block: .7rem; }
 @media (max-width: 540px) {
-  .activity-discussion-editor .rules-text-editor__tools > button { width: 2.75rem; height: 2.75rem; }
-  .activity-discussion-editor .activity-actions > .button:only-child { flex: 1 1 100%; }
+  .activity-rich-editor .rules-text-editor__tools > button { width: 2.75rem; height: 2.75rem; }
+  .activity-rich-editor .activity-actions > .button:only-child { flex: 1 1 100%; }
 }
 .activity-discussion-post__tools { display: flex; flex-wrap: wrap; gap: .45rem; }
 .activity-discussion-post__tools button {

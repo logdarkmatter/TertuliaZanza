@@ -5,6 +5,7 @@ const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const lisbonDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' });
 const legacyEventId = 'initial-event';
+export const eventDescriptionLimit = 500;
 
 export type EventInput = {
   title: string;
@@ -260,7 +261,7 @@ export function getEventInputErrors(input: EventInput) {
     date: !input.date ? 'Indica a data do evento.' : !isDate(input.date) ? 'Escolhe uma data válida.' : undefined,
     time: input.time && !timePattern.test(input.time) ? 'Escolhe uma hora válida.' : undefined,
     location: input.location.trim().length > 120 ? 'Encurta o local para 120 caracteres.' : undefined,
-    description: input.description.trim().length > 500 ? 'Encurta a descrição para 500 caracteres.' : undefined,
+    description: input.description.trim().length > eventDescriptionLimit ? `Encurta a descrição para ${eventDescriptionLimit} caracteres.` : undefined,
   };
 }
 

@@ -5,7 +5,7 @@ import { FieldError, FieldLabel } from './AccountFields';
 import { AgendaPollsPanel } from './AgendaPollsPanel';
 import { GossipPanel } from './GossipPanel';
 import {
-  cancelEvent, deleteEventPost, editEventPost, getEventAgendaPeriod, getEventAttendees, getEventInputErrors, getEventPosts, getEventResponseCounts,
+  cancelEvent, deleteEventPost, editEventPost, eventDescriptionLimit, getEventAgendaPeriod, getEventAttendees, getEventInputErrors, getEventPosts, getEventResponseCounts,
   getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate,
   getNotifications, publishEventPost, respondToEvent, saveEvent,
 } from './activity';
@@ -178,7 +178,7 @@ function DiscussionPost({ post, editable, onEdit, onDelete }: {
         {post.editedAt && <span className="activity-discussion-post__edited">Editada</span>}
       </div>
       {draft !== undefined ? (
-        <form className="activity-event-form activity-discussion-editor" onSubmit={submitEdit}>
+        <form className="activity-event-form activity-rich-editor" onSubmit={submitEdit}>
           <fieldset className="rules-editor__fields" disabled={busy}>
             <RuleTextEditor label="Editar publicação" value={draft} rows={3} autoFocus required
               onChange={(value) => { setDraft(value); setError(undefined); }} />
@@ -261,7 +261,7 @@ function EventDiscussion({ group, actor, onUpdate, event, expanded, social }: Gr
             })}
           </ol>
         ) : canWrite && <p className="activity-event-disclosure__empty">Ainda não há publicações neste evento.</p>}
-        {canWrite && <form className="activity-event-form activity-discussion-editor" onSubmit={submit}>
+        {canWrite && <form className="activity-event-form activity-rich-editor" onSubmit={submit}>
           <fieldset className="rules-editor__fields" disabled={busy}>
             <RuleTextEditor label="Escreve uma publicação" value={message} rows={3} required
               onChange={(value) => { postId.current = undefined; setMessage(value); setError(undefined); }} />
@@ -306,7 +306,7 @@ function EventShare({ href }: { href: string }) {
   );
 }
 
-function EventEditorField({ label, value, onChange, onBlur, error, required, disabled, autoFocus, type = 'text', maxLength, rows }: {
+function EventEditorField({ label, value, onChange, onBlur, error, required, disabled, autoFocus, type = 'text', maxLength }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -317,7 +317,6 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
   autoFocus?: boolean;
   type?: 'text' | 'date' | 'time';
   maxLength?: number;
-  rows?: number;
 }) {
   const fieldId = useId();
   const errorId = `${fieldId}-error`;
@@ -329,9 +328,7 @@ function EventEditorField({ label, value, onChange, onBlur, error, required, dis
   return (
     <div className="activity-event-form__field">
       <FieldLabel htmlFor={fieldId} required={required}>{label}</FieldLabel>
-      {rows
-        ? <textarea {...control} rows={rows} onChange={(event) => onChange(event.target.value)} />
-        : <input {...control} type={type} onChange={(event) => onChange(event.target.value)} />}
+      <input {...control} type={type} onChange={(event) => onChange(event.target.value)} />
       <FieldError id={errorId} error={error} />
     </div>
   );
@@ -443,7 +440,7 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
         )}
 
         {canEdit && editor && (
-          <form className="activity-card activity-event-form" ref={validation.formRef} onSubmit={submitEvent} noValidate>
+          <form className="activity-card activity-event-form activity-rich-editor" ref={validation.formRef} onSubmit={submitEvent} noValidate>
             <h3>{editor.creating ? 'Novo evento' : 'Editar evento'}</h3>
             <EventEditorField label="Título do evento" {...validation.field('title')} value={editor.draft.title} disabled={pending}
               maxLength={100} onChange={(value) => changeField('title', value)} required autoFocus />
@@ -457,8 +454,10 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
               <p className="activity-copy">Sem hora indicada, o lembrete usa as 09:00 em Lisboa como início do evento.</p>}
             <EventEditorField label="Local" {...validation.field('location')} value={editor.draft.location} disabled={pending}
               maxLength={120} onChange={(value) => changeField('location', value)} />
-            <EventEditorField label="Descrição do evento" {...validation.field('description')} value={editor.draft.description} disabled={pending}
-              maxLength={500} rows={3} onChange={(value) => changeField('description', value)} />
+            <fieldset className="rules-editor__fields" disabled={pending}>
+              <RuleTextEditor label="Descrição do evento" {...validation.field('description')} value={editor.draft.description}
+                maxLength={eventDescriptionLimit} rows={3} showCharacterCount onChange={(value) => changeField('description', value)} />
+            </fieldset>
             <div className="activity-actions">
               <button type="submit" className="button button--primary" disabled={pending}>{editor.creating ? 'Publicar evento' : 'Guardar alterações'}</button>
               <button type="button" className="button button--quiet" disabled={pending} onClick={() => { setEditor(undefined); setError(''); }}>Fechar</button>
@@ -488,7 +487,7 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
                   <EventMetadata event={event} />
                 </div>
                 <div className="activity-event__body">
-                  {event.description && <p className="activity-copy">{event.description}</p>}
+                  {event.description && <FormattedRuleText className="activity-copy activity-event-description" value={event.description} baseHeading={3} />}
                   {!event.cancelled && <EventAttendance group={group} actorId={actor.id} event={event}
                     shared={sharedIds.has(event.id)} pending={pending} onRespond={(response) => saveResponse(event.id, response)} />}
                   <div className="activity-event__controls">
