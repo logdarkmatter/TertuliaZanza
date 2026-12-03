@@ -181,7 +181,7 @@ function FormattedList({ list }: { list: ListBlock }) {
 }
 
 export function FormattedRuleText({ value, className = '', baseHeading = 4 }: {
-  value: string; className?: string; baseHeading?: 3 | 4;
+  value: string; className?: string; baseHeading?: 3 | 4 | 5;
 }) {
   return (
     <div className={`rules-rich-text ${className}`}>
@@ -207,14 +207,17 @@ type RuleTextEditorProps = {
   id?: string;
   required?: boolean;
   autoFocus?: boolean;
+  showCharacterCount?: boolean;
   error?: string;
   onBlur?: () => void;
 };
 
-export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, required, autoFocus, error, onBlur }: RuleTextEditorProps) {
+export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, required, autoFocus, showCharacterCount, error, onBlur }: RuleTextEditorProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const listHelpId = `${fieldId}-list-help`;
+  const countId = `${fieldId}-length`;
+  const descriptionIds = [listHelpId, showCharacterCount && countId, error && `${fieldId}-error`].filter(Boolean).join(' ');
   const textarea = useRef<HTMLTextAreaElement>(null);
   const selection = useRef<TextSelection | null>(null);
   const [message, setMessage] = useState('');
@@ -259,8 +262,9 @@ export function RuleTextEditor({ label, value, onChange, maxLength, rows, id, re
       <p className="rules-text-editor__hint" id={listHelpId}>Para criar uma sublista, seleciona as linhas e usa «Aumentar recuo».</p>
       <textarea ref={textarea} id={fieldId} required={required} autoFocus={autoFocus} rows={rows}
         maxLength={maxLength} value={value} onBlur={onBlur} aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${listHelpId} ${fieldId}-error` : listHelpId}
+        aria-describedby={descriptionIds}
         onChange={(event) => { setMessage(''); onChange(event.target.value); }} />
+      {showCharacterCount && <p id={countId} className="rules-text-editor__count">{value.length} / {maxLength} caracteres</p>}
       <FieldError id={`${fieldId}-error`} error={error} />
       {message && <p className="rules-editor__error" role="status">{message}</p>}
       <details className="rules-text-editor__preview">

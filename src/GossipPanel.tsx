@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CircleCheck, MessageCircle, PenLine, Shield, UserRound } from 'lucide-react';
-import { FieldError, FieldLabel } from './AccountFields';
 import { getLisbonDate, getModerationPosts, gossipCharacterLimit, gossipQuotaError, hasGossiped, publishGossip } from './activity';
 import type { GossipPost } from './activity';
 import type { GroupFeatureProps } from './domain';
 import { useFormValidation } from './formValidation';
+import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
 import type { SharedSocialActions } from './sharedSocial';
 import './gossip.css';
 
@@ -33,7 +33,7 @@ function GossipFeed({ posts, today }: { posts: GossipPost[]; today: string }) {
             {entries.map((post) => (
               <li className="activity-card gossip-post" key={post.id}>
                 <p className="gossip-post__author"><UserRound size={15} aria-hidden="true" /> Anónimo</p>
-                <p className="gossip-post__text">{post.text}</p>
+                <FormattedRuleText className="gossip-post__text" value={post.text} baseHeading={5} />
               </li>
             ))}
           </ul>
@@ -53,8 +53,6 @@ export function GossipPanel({ group, actor, onUpdate, social, status }: GroupFea
   const [confirmedDay, setConfirmedDay] = useState<string>();
   const [composing, setComposing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const messageId = useId();
-  const counterId = `${messageId}-length`;
   const composerButton = useRef<HTMLButtonElement>(null);
   const receipt = useRef<HTMLDivElement>(null);
   const quotaMatchesToday = social?.data?.quotaDay === today && typeof social?.data?.hasGossiped === 'boolean';
@@ -137,15 +135,11 @@ export function GossipPanel({ group, actor, onUpdate, social, status }: GroupFea
             <h3 id="gossip-editor-heading">Escrever gossip</h3>
             <p className="gossip-privacy"><Shield size={16} aria-hidden="true" /> Os membros do grupo veem a mensagem e a data. A publicação aparece como «Anónimo».</p>
           </header>
-          <div className="activity-event-form__field">
-            <FieldLabel htmlFor={messageId} required>O que queres contar?</FieldLabel>
-            <textarea id={messageId} value={message} maxLength={gossipCharacterLimit} rows={4} disabled={busy} autoFocus required
-              onBlur={field.onBlur} aria-invalid={field.error ? true : undefined}
-              aria-describedby={field.error ? `${counterId} ${messageId}-error` : counterId}
-              onChange={(event) => { setMessage(event.target.value); setError(''); }} />
-            <p id={counterId} className="gossip-editor__count">{message.length} / {gossipCharacterLimit} caracteres</p>
-            <FieldError id={`${messageId}-error`} error={field.error} />
-          </div>
+          <fieldset className="rules-editor__fields" disabled={busy}>
+            <RuleTextEditor label="O que queres contar?" value={message} maxLength={gossipCharacterLimit} rows={4}
+              autoFocus required showCharacterCount {...field}
+              onChange={(value) => { setMessage(value); setError(''); }} />
+          </fieldset>
           {error && <p className="activity-error" role="alert">{error}</p>}
           <div className="activity-actions gossip-editor__actions">
             <button type="button" className="button button--quiet" disabled={busy} onClick={discardDraft}>Cancelar</button>

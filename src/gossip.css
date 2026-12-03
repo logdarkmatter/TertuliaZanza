@@ -33,12 +33,12 @@
 }
 .gossip-privacy > svg { flex: none; margin-top: .12rem; color: var(--accent); }
 .activity-event-form.gossip-editor textarea { min-height: 7rem; font-size: 1rem; line-height: 1.55; }
-.gossip-editor__count { justify-self: end; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.activity-event-form.gossip-editor textarea[aria-invalid='true'] { border-color: var(--danger); }
 .activity-actions.gossip-editor__actions { justify-content: flex-end; }
 
 .gossip-feed, .gossip-day { display: grid; min-width: 0; gap: .6rem; }
 .gossip-feed { gap: .85rem; }
-.gossip-day h4 { margin: 0; color: var(--muted); font-size: .86rem; font-weight: 720; }
+.gossip-day > h4 { margin: 0; color: var(--muted); font-size: .86rem; font-weight: 720; }
 .gossip-post { display: grid; gap: .45rem; }
 .gossip-post__author {
   display: flex;
@@ -51,12 +51,11 @@
 .gossip-post__text {
   max-width: 70ch;
   line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 540px) {
   .gossip-quota--available > button { flex: 1 1 100%; }
   .activity-actions.gossip-editor__actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; }
   .gossip-editor__actions .button { padding-inline: .75rem; }
+  .gossip-editor .rules-text-editor__tools > button { width: 2.75rem; height: 2.75rem; }
 }
