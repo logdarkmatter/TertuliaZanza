@@ -612,6 +612,7 @@ function ProfileNotifications({ groups, actor, client }: { groups: Group[]; acto
                       }
                       const prefix = notification.kind.startsWith('admission-') ? 'admission-'
                         : notification.kind.startsWith('nickname-') ? 'government-'
+                        : notification.kind.startsWith('zanza-award-') ? 'award-round-'
                         : notification.kind === 'decree' || notification.kind === 'proposal' ? 'official-content-' : undefined;
                       if (!prefix) return;
                       const id = new URLSearchParams(notification.href.split('?')[1]).get('notice');

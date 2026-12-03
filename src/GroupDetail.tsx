@@ -339,10 +339,13 @@ export function GroupDetail({ group, joined, actor, navigation, overviewActions,
       {navigation}
       {children}
 
-      {!children && (group.description || !joined) && (
+      {!children && (group.description || group.foundedOn || !joined) && (
         <div className="group-detail__summary">
           <div>
             {group.description && <p className="group-detail__description">{group.description}</p>}
+            {group.foundedOn && <p className="group-detail__muted">Fundado a{' '}
+              <time dateTime={group.foundedOn}>{meetingDate.format(new Date(`${group.foundedOn}T12:00:00Z`))}</time>
+            </p>}
             {!joined && <p className="group-detail__muted">{formatModel(group.model)} · {memberCount} {memberCount === 1 ? 'membro' : 'membros'}</p>}
           </div>
           {!joined && onJoin && (

@@ -58,6 +58,7 @@ export type Group = {
   location?: string;
   event?: { title: string; date: string; location: string };
   createdAt?: string;
+  foundedOn?: string;
   archived?: boolean;
   governance?: GovernanceState;
   rules?: GroupRules;
@@ -375,7 +376,7 @@ function isStoredGroup(value: unknown): value is Group {
   if (!isRecord(value) || !hasText(value, ['id', 'name', 'description', 'cover'])) return false;
   if (value.visibility !== 'public' && value.visibility !== 'private') return false;
   if (value.model !== 'assembly' && value.model !== 'monarchy' && value.model !== 'presidential') return false;
-  if (!hasOptionalText(value, ['photo', 'flag', 'anthem', 'code', 'location', 'createdAt'])) return false;
+  if (!hasOptionalText(value, ['photo', 'flag', 'anthem', 'code', 'location', 'createdAt', 'foundedOn'])) return false;
   if (value.archived !== undefined && typeof value.archived !== 'boolean') return false;
   if (value.termMonths !== undefined && !isGroupTermMonths(value.termMonths)) return false;
   if (!Array.isArray(value.members) || !value.members.every((member) => (

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckCircle2, Clock3, LockKeyhole, Trophy } from 'lucide-react';
+import { ArrowDown, CheckCircle2, ChevronDown, Clock3, History, LockKeyhole, Trophy, Vote } from 'lucide-react';
 import type { Group, Model } from './domain';
 import { defaultElectionDurationInMinutes } from './governance';
+import { PersonAvatar } from './ProfileAvatar';
 import type { AccountClient } from './supabase';
 import './governance.css';
 import './zanzaAward.css';
@@ -51,6 +52,15 @@ function roundResult(round: AwardRound) {
   return 'Sem votos';
 }
 
+function focusAwardRound(roundId: string) {
+  const entry = document.getElementById(`award-round-${roundId}`);
+  for (let details = entry?.closest('details'); details; details = details.parentElement?.closest('details')) {
+    details.open = true;
+  }
+  entry?.focus({ preventScroll: true });
+  entry?.scrollIntoView({ block: 'nearest' });
+}
+
 function AwardBallot({ round, busy, onVote }: { round: AwardRound; busy: boolean; onVote: (id: string) => void }) {
   const [candidate, setCandidate] = useState('');
   return (
@@ -60,7 +70,7 @@ function AwardBallot({ round, busy, onVote }: { round: AwardRound; busy: boolean
       {round.hasVoted ? (
         <div className="gv-ballot-receipt" role="status">
           <CheckCircle2 size={20} aria-hidden="true" />
-          <div><strong>Voto registado</strong><p>A tua escolha fica em segredo. As contagens aparecem no fim.</p></div>
+          <div><strong>Voto anónimo registado</strong><p>Os resultados ficam disponíveis no fim.</p></div>
         </div>
       ) : round.eligible ? (
         <form className="gv-form" onSubmit={(event) => {
@@ -88,29 +98,70 @@ function AwardBallot({ round, busy, onVote }: { round: AwardRound; busy: boolean
   );
 }
 
-function AwardHistory({ rounds, noticeId }: { rounds: AwardRound[]; noticeId?: string }) {
+function AwardWinner({ group, round, isCurrentEdition }: { group: Group; round: AwardRound; isCurrentEdition: boolean }) {
+  const winner = group.members.find(({ id }) => id === round.winnerId);
+  const href = `#/groups/${encodeURIComponent(group.id)}/zanza-award?${new URLSearchParams({ notice: round.id })}`;
   return (
-    <section className="gv-list" aria-labelledby="award-history-heading">
-      <h3 id="award-history-heading">Histórico do Zanza de Ouro</h3>
+    <article className="gv-card award-winner">
+      <div className="award-winner__identity">
+        <span className="award-winner__icon"><Trophy size={24} aria-hidden="true" /></span>
+        <div>
+          <p>{isCurrentEdition ? 'Vencedor da edição' : 'Último vencedor'} · {round.year}</p>
+          <h3>{roundResult(round)}</h3>
+        </div>
+        {winner && <PersonAvatar className="avatar award-winner__avatar" person={winner} />}
+      </div>
+      <a className="button button--quiet" href={href} onClick={(event) => {
+        if (window.location.hash !== href) return;
+        event.preventDefault();
+        focusAwardRound(round.id);
+      }}><ArrowDown size={16} aria-hidden="true" /> Ver resultado de {round.year}</a>
+    </article>
+  );
+}
+
+function AwardHistory({ rounds }: { rounds: AwardRound[] }) {
+  const byYear = new Map<number, AwardRound[]>();
+  for (const round of rounds) {
+    const edition = byYear.get(round.year);
+    if (edition) edition.push(round);
+    else byYear.set(round.year, [round]);
+  }
+  return (
+    <section className="gv-list award-history" aria-labelledby="award-history-heading">
+      <h3 id="award-history-heading"><History size={19} aria-hidden="true" /> Histórico por ano</h3>
       {rounds.length === 0 && <p className="gv-card gv-muted">Ainda não há resultados.</p>}
-      {rounds.map((round, index) => (
-        <details key={round.id} className="gv-card gv-card--fold zanza-award__linked" id={`award-round-${round.id}`}
-          tabIndex={-1} open={index === 0 || round.id === noticeId || undefined}>
-          <summary className="gv-summary">
-            <strong>{round.year} · {round.roundNumber}.ª ronda</strong>
-            <span>{round.winnerId ? 'Vencedor: ' : ''}{roundResult(round)}</span>
-          </summary>
-          <div className="gv-fold__body">
-            {round.closedAt && <p className="gv-muted">Apurada a <time dateTime={round.closedAt}>
-              {dateFormat.format(new Date(round.closedAt))}</time></p>}
-            <dl className="gv-stat-list">
-              {round.candidates.map(({ id, label }) => (
-                <div key={id}><dt>{label}</dt><dd>{round.tally?.[id] ?? 0}</dd></div>
+      {Array.from(byYear, ([year, edition]) => {
+        const winner = edition.find(({ winnerId }) => winnerId);
+        return (
+          <details className="gv-card gv-card--fold award-year" key={year}>
+            <summary className="award-summary">
+              <span><strong>{year}</strong><small>{winner ? roundResult(winner) : 'Sem vencedor apurado'}</small></span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </summary>
+            <div className="gv-fold__body award-year__rounds">
+              {edition.map((round) => (
+                <details key={round.id} className="gv-card gv-card--fold zanza-award__linked" id={`award-round-${round.id}`} tabIndex={-1}>
+                  <summary className="award-summary">
+                    <span><strong>{round.roundNumber}.ª ronda</strong><small>{roundResult(round)}</small></span>
+                    <ChevronDown size={17} aria-hidden="true" />
+                  </summary>
+                  <div className="gv-fold__body">
+                    {round.closedAt && <p className="gv-muted">Apurada a <time dateTime={round.closedAt}>
+                      {dateFormat.format(new Date(round.closedAt))}</time></p>}
+                    <dl className="gv-stat-list award-tally">
+                      {[...round.candidates].sort((a, b) => (round.tally?.[b.id] ?? 0) - (round.tally?.[a.id] ?? 0)).map(({ id, label }) => {
+                        const votes = round.tally?.[id] ?? 0;
+                        return <div key={id}><dt>{label}</dt><dd>{votes} {votes === 1 ? 'voto' : 'votos'}</dd></div>;
+                      })}
+                    </dl>
+                  </div>
+                </details>
               ))}
-            </dl>
-          </div>
-        </details>
-      ))}
+            </div>
+          </details>
+        );
+      })}
     </section>
   );
 }
@@ -125,7 +176,9 @@ export function ZanzaAwardPanel({ group, client, noticeId }: { group: Group; cli
   const args = { p_group_id: group.id };
   const active = state?.rounds.find(({ status }) => status !== 'closed');
   const past = state?.rounds.filter(({ status }) => status === 'closed') ?? [];
-  const latest = past.find(({ year }) => year === state?.awardYear);
+  const currentRound = past.find(({ year }) => year === state?.awardYear);
+  const winner = past.find(({ winnerId }) => winnerId);
+  const hasCurrentWinner = winner !== undefined && winner.year === state?.awardYear;
   const model = state?.model ?? group.model;
   const closesAt = active?.closesAt;
   const linkedStatus = state?.rounds.find(({ id }) => id === noticeId)?.status;
@@ -176,10 +229,12 @@ export function ZanzaAwardPanel({ group, client, noticeId }: { group: Group; cli
 
   useEffect(() => {
     if (!noticeId || !linkedStatus) return;
-    const entry = document.getElementById(`award-round-${noticeId}`);
-    entry?.focus({ preventScroll: true });
-    entry?.scrollIntoView({ block: 'nearest' });
+    focusAwardRound(noticeId);
   }, [noticeId, linkedStatus]);
+
+  useEffect(() => {
+    if (noticeId && !loading.current) void refresh();
+  }, [noticeId, refresh]);
 
   async function write(action: PromiseLike<{ error: { code?: string; message: string } | null }>) {
     if (busy) return;
@@ -208,21 +263,9 @@ export function ZanzaAwardPanel({ group, client, noticeId }: { group: Group; cli
       <header className="gv-heading">
         <Trophy className="zanza-award__trophy" size={25} aria-hidden="true" />
         <div><h2 id="zanza-award-heading">Zanza de Ouro</h2>
-          <p>O prémio anual para quem mais se destacou no grupo, eleito por voto secreto, de preferência num jantar oficial.</p>
+          <p>O prémio anual para quem mais se destacou no grupo.</p>
         </div>
       </header>
-
-      <div className="zanza-award__rules">
-        <div className="gv-card">
-          <h3>O que conta</h3>
-          <ul><li>Presença em eventos</li><li>Participação ativa no grupo</li><li>Contribuição para o espírito Zanzas</li>
-            <li>Momentos marcantes devidamente alcoólicos</li></ul>
-        </div>
-        <div className="gv-card">
-          <h3>O prémio</h3>
-          <ul><li>Prestígio absoluto durante um ano</li><li>Direito a gabar-se sem contestação</li></ul>
-        </div>
-      </div>
 
       {!client && <p className="gv-card gv-muted">A votação e o histórico estão disponíveis nos grupos partilhados com sessão iniciada.</p>}
       {client && !state && !loadError && <p role="status">A carregar o Zanza de Ouro…</p>}
@@ -232,14 +275,14 @@ export function ZanzaAwardPanel({ group, client, noticeId }: { group: Group; cli
       </div>}
       {writeError && <p className="gv-error" role="alert">{writeError}</p>}
 
-      {client && state && <article className="gv-card gv-card--ballot zanza-award__linked"
-        id={active ? `award-round-${active.id}` : undefined} tabIndex={active ? -1 : undefined}>
-        <div className="gv-card__heading">
-          <h3>Zanza de Ouro {active?.year ?? state.awardYear}</h3>
-          {active?.status === 'open' ? <p>{active.roundNumber}.ª ronda em votação. Cada membro elegível tem um voto.</p> :
-            <p>{ruleFor(model)}</p>}
+      {client && active && <article className="gv-card gv-card--ballot zanza-award__linked award-active"
+        id={`award-round-${active.id}`} tabIndex={-1}>
+        <div className="award-active__heading">
+          <h3><Vote size={20} aria-hidden="true" /> Zanza de Ouro {active.year}</h3>
+          <span className="gv-tag gv-tag--active">{active.status === 'open' ? 'Votação em curso' : 'A recolher apoios'}</span>
         </div>
-        {active?.status === 'pending' && <>
+        {active.status === 'pending' && <>
+          <p className="gv-muted">{ruleFor(model)}</p>
           <p>{active.supportCount} de {active.requiredSupport} apoios necessários para abrir a votação.</p>
           <p className="gv-muted">Duração da votação após a abertura: {durationLabel(active.durationMinutes)}.</p>
           <progress aria-label="Apoios necessários" value={active.supportCount} max={active.requiredSupport} />
@@ -251,25 +294,43 @@ export function ZanzaAwardPanel({ group, client, noticeId }: { group: Group; cli
               onClick={() => void write(client.rpc('tz_withdraw_zanza_award', { ...args, p_round_id: active.id }))}>Retirar proposta</button>}
           </div>
         </>}
-        {active?.status === 'open' && <AwardBallot key={active.id} round={active} busy={busy}
-          onVote={(id) => void write(client.rpc('tz_vote_zanza_award', { ...args, p_round_id: active.id, p_candidate_id: id }))} />}
-        {!active && latest?.winnerId && <p className="gv-message"><Trophy size={20} aria-hidden="true" /> Vencedor: {roundResult(latest)}</p>}
-        {!active && !latest?.winnerId && state.canStart && (
-          <form className="gv-form" onSubmit={start}>
-            {latest && <p className="gv-muted">{roundResult(latest)} na última ronda. Podes abrir uma nova votação.</p>}
-            <label className="gv-field gv-deadline-field">
-              <span>Duração da votação (minutos)</span>
-              <input type="number" min="1" max="2147483647" step="1" inputMode="numeric" required disabled={busy}
-                value={duration} onChange={(event) => setDuration(event.target.value)} />
-              <small>O prazo começa quando a votação abre.</small>
-            </label>
-            <button type="submit" className="button button--primary gv-action" disabled={busy}>
-              {model === 'assembly' ? 'Propor votação' : 'Abrir votação'}
-            </button>
-          </form>
-        )}
+        {active.status === 'open' && <>
+          <p className="gv-muted">{active.roundNumber}.ª ronda · Um voto anónimo por membro elegível</p>
+          <AwardBallot key={active.id} round={active} busy={busy}
+            onVote={(id) => void write(client.rpc('tz_vote_zanza_award', { ...args, p_round_id: active.id, p_candidate_id: id }))} />
+        </>}
       </article>}
-      {state && <AwardHistory rounds={past} noticeId={noticeId} />}
+      {winner && <AwardWinner group={group} round={winner} isCurrentEdition={hasCurrentWinner} />}
+      {client && state && !active && !hasCurrentWinner && (
+        <article className="gv-card award-preparation">
+          <div className="gv-card__heading">
+            <h3>Edição de {state.awardYear}</h3>
+            <p>{currentRound ? `${roundResult(currentRound)} na última ronda.` : 'Ainda não há votação aberta.'} {ruleFor(model)}</p>
+          </div>
+          {state.canStart && (
+            <form className="gv-form" onSubmit={start}>
+              <label className="gv-field gv-deadline-field">
+                <span>Duração da votação (minutos)</span>
+                <input type="number" min="1" max="2147483647" step="1" inputMode="numeric" required disabled={busy}
+                  value={duration} onChange={(event) => setDuration(event.target.value)} />
+                <small>O prazo começa quando a votação abre.</small>
+              </label>
+              <button type="submit" className="button button--primary gv-action" disabled={busy}>
+                {model === 'assembly' ? 'Propor votação' : 'Abrir votação'}
+              </button>
+            </form>
+          )}
+        </article>
+      )}
+      {state && <AwardHistory rounds={past} />}
+      <details className="gv-card gv-card--fold award-rules">
+        <summary className="award-summary"><strong>Como funciona o prémio</strong><ChevronDown size={18} aria-hidden="true" /></summary>
+        <div className="gv-fold__body award-rules__body">
+          <p>Conta a presença em eventos, a participação no grupo, o espírito Zanzas e os momentos marcantes devidamente alcoólicos.</p>
+          <p>O vencedor é escolhido por voto anónimo, de preferência durante um jantar oficial.</p>
+          <p>O vencedor ganha prestígio durante um ano e o direito a gabar-se sem contestação.</p>
+        </div>
+      </details>
     </section>
   );
 }

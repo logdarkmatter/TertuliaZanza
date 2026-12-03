@@ -39,7 +39,7 @@ export type ElectionProposal = ElectionQuestion & {
 };
 
 type ExecutiveChange = 'leadership-election' | 'model-election' | 'appointment' | 'new-office' | 'remove-office' | 'delegation'
-  | 'handover' | 'confidence-removal' | 'censure-removal' | 'council-term-ended';
+  | 'handover' | 'confidence-removal' | 'censure-removal' | 'council-term-ended' | 'historical-record';
 
 export type ExecutiveSnapshot = {
   id: string;
@@ -52,6 +52,7 @@ export type ExecutiveSnapshot = {
   endedAt: string;
   change: ExecutiveChange;
   memberNames?: Record<string, string>;
+  presidentialNickname?: string;
 };
 
 export type GovernanceState = {
@@ -70,7 +71,7 @@ export type ElectionDraft = (
 
 const electionStatuses: ElectionStatus[] = ['open', 'applied', 'rejected'];
 const executiveChanges: ExecutiveChange[] = ['leadership-election', 'model-election', 'appointment', 'new-office',
-  'remove-office', 'delegation', 'handover', 'confidence-removal', 'censure-removal', 'council-term-ended'];
+  'remove-office', 'delegation', 'handover', 'confidence-removal', 'censure-removal', 'council-term-ended', 'historical-record'];
 const minuteInMilliseconds = 60 * 1_000;
 export const defaultElectionDurationInMinutes = 24 * 60;
 
@@ -120,7 +121,8 @@ function isElectionProposal(value: unknown): value is ElectionProposal {
 
 function isSnapshot(value: unknown): value is ExecutiveSnapshot {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.endedAt !== 'string' || !isModel(value.model)) return false;
-  if (!isOptionalText(value.startedAt) || !isOptionalText(value.delegateId) || !isOptionalText(value.mandateId)) return false;
+  if (!isOptionalText(value.startedAt) || !isOptionalText(value.delegateId) || !isOptionalText(value.mandateId)
+    || !isOptionalText(value.presidentialNickname)) return false;
   if (value.sample !== undefined && typeof value.sample !== 'boolean') return false;
   return executiveChanges.some((change) => change === value.change) && Array.isArray(value.roles) && value.roles.every((role) => (
     isRecord(role) && typeof role.title === 'string' && isOptionalText(role.personId)
@@ -141,6 +143,10 @@ export function getGovernanceState(group: Group): GovernanceState {
   let mandateId = `founding-${group.id}`;
   const history: ExecutiveSnapshot[] = [];
   for (const snapshot of [...data.history].reverse()) {
+    if (snapshot.change === 'historical-record') {
+      history.push({ ...snapshot, mandateId: snapshot.id });
+      continue;
+    }
     history.push({ ...snapshot, mandateId });
     if (startsNewMandate(snapshot.change)) mandateId = `after-${snapshot.id}`;
   }

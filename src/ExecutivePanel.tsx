@@ -36,6 +36,7 @@ type OfficeBranch = { role: Role; index: number; children: OfficeBranch[] };
 const dateFormat = new Intl.DateTimeFormat('pt-PT', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
 });
+const historicalDateFormat = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'medium', timeZone: 'Europe/Lisbon' });
 
 const historyLabels: Record<ExecutiveSnapshot['change'], string> = {
   'leadership-election': 'Eleição de titular',
@@ -48,6 +49,7 @@ const historyLabels: Record<ExecutiveSnapshot['change'], string> = {
   'confidence-removal': 'Destituição após moção de confiança',
   'censure-removal': 'Destituição após moção de censura',
   'council-term-ended': 'Fim do mandato do Conselho',
+  'historical-record': 'Mandato registado no histórico',
 };
 
 function displayDate(value: string) {
@@ -381,6 +383,9 @@ function GovernmentRecord({ group, snapshots, current = false, client, round, re
   const leader = last.roles.find(isLeadershipRole);
   const historicalGroup = groupAtSnapshot(group, last);
   const title = last.model === 'assembly' ? 'Assembleia do grupo' : leader?.personId ? `Governo de ${memberName(historicalGroup, leader.personId)}` : 'Governo anterior';
+  const nickname = round?.winner ?? last.presidentialNickname;
+  const historical = last.change === 'historical-record';
+  const formatMandateDate = historical ? (value: string) => historicalDateFormat.format(new Date(value)) : displayDate;
   const record = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -396,8 +401,8 @@ function GovernmentRecord({ group, snapshots, current = false, client, round, re
       <summary className="tz-executive__summary">
         <span className="tz-executive__summary-copy">
           <strong>{title}</strong>
-          <small>{start ? <><time dateTime={start}>{displayDate(start)}</time> – </> : 'Até '}<time dateTime={last.endedAt}>{displayDate(last.endedAt)}</time></small>
-          {round?.winner && <span className="tz-executive__nickname"><Tag size={14} aria-hidden="true" /> «{round.winner}»</span>}
+          <small>{start ? <><time dateTime={start}>{formatMandateDate(start)}</time> – </> : 'Até '}<time dateTime={last.endedAt}>{formatMandateDate(last.endedAt)}</time></small>
+          {nickname && <span className="tz-executive__nickname"><Tag size={14} aria-hidden="true" /> «{nickname}»</span>}
           {round && round.phase !== 'closed' && <span className="tz-executive__nickname"><Tag size={14} aria-hidden="true" />
             {round.phase === 'nominations' ? 'Alcunha · A receber propostas' : 'Alcunha · Em votação'}
           </span>}
