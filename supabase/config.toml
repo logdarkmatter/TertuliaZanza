@@ -1,0 +1,26 @@
+project_id = "tertulia-zanza"
+
+[auth.email.template.confirmation]
+subject = "Confirma o teu e-mail · Tertúlia Zanza"
+content_path = "./supabase/templates/confirm-signup.html"
+
+[auth.email.template.email_change]
+subject = "Confirma a alteração de e-mail · Tertúlia Zanza"
+content_path = "./supabase/templates/confirm-email-change.html"
+
+[auth.email.template.recovery]
+subject = "Recupera a tua palavra-passe · Tertúlia Zanza"
+content_path = "./supabase/templates/reset-password.html"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = "A tua palavra-passe foi alterada · Tertúlia Zanza"
+content_path = "./supabase/templates/password-changed.html"
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "O teu e-mail foi alterado · Tertúlia Zanza"
+content_path = "./supabase/templates/email-changed.html"
+
+[functions.send-event-reminders]
+verify_jwt = false
