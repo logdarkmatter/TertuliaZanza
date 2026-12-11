@@ -72,7 +72,7 @@ const faq = [
       },
       {
         title: 'O que é o Zanza de Ouro?',
-        answer: 'É o prémio para o membro que mais se destacou nesse ano. A votação abre automaticamente a 1 de dezembro e fecha quando todos os membros votarem ou às 23:59 de 31 de dezembro, hora de Lisboa. O voto é anónimo. A abertura e o fecho são anunciados no sino e por e-mail. Nos grupos presidenciais, o presidente pode acreditar o resultado no histórico.',
+        answer: 'É o prémio para o membro que mais se destacou nesse ano. A votação abre automaticamente a 1 de dezembro e o voto é anónimo. Na Presidência, todos os membros votam e o presidente divulga o resultado depois do fecho, até 31 de janeiro. No Reino, os conselheiros votam e o rei escolhe o vencedor; se não decidir até 31 de janeiro, é publicado o mais votado. Na edição de 2026, o Reino mantém o voto de todos os membros; a partir de 2027, só os conselheiros votam. Na Anarquia, todos votam e o resultado aparece a 1 de janeiro. A abertura, a decisão e o resultado são anunciados no sino; o resultado também segue por e-mail.',
       },
     ],
   },

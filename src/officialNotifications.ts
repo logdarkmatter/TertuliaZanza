@@ -5,7 +5,7 @@ import type { Group } from './domain';
 import type { AccountClient } from './supabase';
 
 export type OfficialNotification = {
-  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'zanza-award-closed' | 'expulsion-open' | 'expulsion-result'
+  kind: 'communication' | 'decree' | 'proposal' | 'zanza-award-open' | 'zanza-award-winner' | 'zanza-award-closed' | 'zanza-award-decide' | 'expulsion-open' | 'expulsion-result'
     | 'motion-support' | 'confidence-open' | 'censure-open' | 'confidence-result' | 'censure-result'
     | 'constitution-open' | 'constitution-result' | 'admission-vote' | 'admission-president' | 'admission-king'
     | 'admission-approved' | 'admission-rejected' | 'member-joined'
@@ -31,7 +31,8 @@ const destinations: Record<OfficialNotification['kind'], { label: string; sectio
   proposal: { label: 'Proposta de decreto para aprovação', section: 'decrees' },
   'zanza-award-open': { label: 'Votação do Zanza de Ouro aberta', section: 'zanza-award' },
   'zanza-award-winner': { label: 'Vencedor do Zanza de Ouro', section: 'zanza-award' },
-  'zanza-award-closed': { label: 'Votação do Zanza de Ouro encerrada', section: 'zanza-award' },
+  'zanza-award-closed': { label: 'Resultado do Zanza de Ouro', section: 'zanza-award' },
+  'zanza-award-decide': { label: 'Resultado do Zanza de Ouro por anunciar', section: 'zanza-award' },
   'expulsion-open': { label: 'Votação de expulsão aberta', section: 'members/expulsions' },
   'expulsion-result': { label: 'Resultado da expulsão', section: 'members/expulsions' },
   'motion-support': { label: 'Moção de censura à procura de apoios', section: 'motions' },
@@ -115,7 +116,10 @@ export function useOfficialNotifications(client?: AccountClient) {
     const request = new AbortController();
     pending.current = request;
     try {
-      let { data, error } = await client.rpc('tz_official_notifications_with_presidential_nicknames').abortSignal(request.signal);
+      let { data, error } = await client.rpc('tz_official_notifications_with_zanza_awards').abortSignal(request.signal);
+      if (!request.signal.aborted && error?.code === 'PGRST202') {
+        ({ data, error } = await client.rpc('tz_official_notifications_with_presidential_nicknames').abortSignal(request.signal));
+      }
       if (!request.signal.aborted && error?.code === 'PGRST202') {
         ({ data, error } = await client.rpc('tz_official_notifications_with_admission_inbox').abortSignal(request.signal));
       }

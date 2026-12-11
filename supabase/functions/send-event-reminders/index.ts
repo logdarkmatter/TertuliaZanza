@@ -26,8 +26,11 @@ type ZanzaAward = Delivery & {
   closesAt: string;
   isOpen: boolean;
   annual: boolean;
+  model: 'assembly' | 'monarchy' | 'presidential';
+  electorate: 'members' | 'councilors';
   outcome: 'won' | 'tie' | 'no-votes' | 'winner-left' | null;
   winnerName: string | null;
+  publishedByName: string | null;
 };
 
 const dateFormat = new Intl.DateTimeFormat('pt-PT', {
@@ -168,7 +171,13 @@ function zanzaAwardMessage(payload: ZanzaAward, url: URL) {
   if (payload.phase === 'open') {
     const paragraphs = [`A votação do grupo «${payload.groupName}» abriu.`];
     if (payload.isOpen) paragraphs.push(payload.annual
-      ? 'Todos os membros são chamados a votar. O teu voto é anónimo. A votação fecha mais cedo se todos votarem.'
+      ? payload.electorate === 'councilors'
+        ? 'Os conselheiros são chamados a votar. O teu voto é anónimo. Depois do fecho, o rei escolhe o vencedor.'
+        : payload.model === 'monarchy'
+          ? 'Todos os membros são chamados a votar. O teu voto é anónimo. Depois do fecho, o rei escolhe o vencedor.'
+          : payload.model === 'presidential'
+            ? 'Todos os membros são chamados a votar. O teu voto é anónimo. O presidente divulga o resultado depois do fecho.'
+            : 'Todos os membros são chamados a votar. O teu voto é anónimo. O resultado é publicado a 1 de janeiro.'
       : 'Cada membro elegível tem um voto anónimo.');
     return brandedEmail({
       subject: `${payload.title} · votação aberta · ${payload.groupName}`,
@@ -185,14 +194,20 @@ function zanzaAwardMessage(payload: ZanzaAward, url: URL) {
   }
   const result = payload.winnerName ? `Vencedor: ${payload.winnerName}`
     : payload.outcome === 'tie' ? 'A votação terminou empatada.'
-      : payload.outcome === 'winner-left' ? 'O candidato mais votado saiu do grupo.'
-        : 'A votação terminou sem votos.';
+      : payload.outcome === 'winner-left' ? 'O resultado ficou sem atribuição.'
+        : payload.outcome === 'won' ? 'O resultado foi publicado.'
+          : 'A votação terminou sem votos.';
   return brandedEmail({
     subject: `${payload.title} · resultado · ${payload.groupName}`,
     category: payload.title,
     title: payload.winnerName ? 'O ouro já tem nome.' : 'A votação terminou.',
     preheader: result,
-    paragraphs: [`A votação do grupo «${payload.groupName}» terminou. O resultado já está no histórico da edição.`],
+    paragraphs: [
+      `O resultado do Zanza de Ouro do grupo «${payload.groupName}» foi publicado.`,
+      payload.publishedByName
+        ? `Divulgado por ${payload.publishedByName}.`
+        : 'Publicado automaticamente.',
+    ],
     detail: result,
     action: 'Ver resultado',
     url,

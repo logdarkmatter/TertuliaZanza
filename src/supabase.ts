@@ -97,6 +97,8 @@ type Database = {
       tz_support_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
       tz_withdraw_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
       tz_vote_zanza_award: { Args: GroupIdentifier & { p_round_id: string; p_candidate_id: string }; Returns: undefined };
+      tz_publish_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
+      tz_decide_zanza_award: { Args: GroupIdentifier & { p_round_id: string; p_candidate_id: string }; Returns: undefined };
       tz_accredit_zanza_award: { Args: GroupIdentifier & { p_round_id: string }; Returns: undefined };
       tz_group_zanza_council: { Args: GroupIdentifier; Returns: ZanzaCouncilState };
       tz_nominate_zanza_council: { Args: GroupIdentifier & { p_nominees: Record<string, string>; p_duration_minutes: number }; Returns: undefined };
@@ -129,6 +131,7 @@ type Database = {
       tz_official_notifications_with_model_changes: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_admission_inbox: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_presidential_nicknames: { Args: Record<never, never>; Returns: OfficialNotification[] };
+      tz_official_notifications_with_zanza_awards: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_submit_decree: {
         Args: GroupIdentifier & { p_decree_id: string | null; p_version: number; p_title: string; p_text: string; p_proposal: boolean };
         Returns: undefined;
