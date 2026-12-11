@@ -172,11 +172,11 @@ function zanzaAwardMessage(payload: ZanzaAward, url: URL) {
     const paragraphs = [`A votação do grupo «${payload.groupName}» abriu.`];
     if (payload.isOpen) paragraphs.push(payload.annual
       ? payload.electorate === 'councilors'
-        ? 'Os conselheiros são chamados a votar. O teu voto é anónimo. Depois do fecho, o rei escolhe o vencedor.'
+        ? 'Os conselheiros são chamados a votar. O teu voto é anónimo. Depois do fecho, o rei escolhe o vencedor; se não decidir até 31 de janeiro, o resultado da votação é publicado a 1 de fevereiro.'
         : payload.model === 'monarchy'
-          ? 'Todos os membros são chamados a votar. O teu voto é anónimo. Depois do fecho, o rei escolhe o vencedor.'
+          ? 'Todos os membros são chamados a votar. O teu voto é anónimo. Depois do fecho, o rei escolhe o vencedor; se não decidir até 31 de janeiro, o resultado da votação é publicado a 1 de fevereiro.'
           : payload.model === 'presidential'
-            ? 'Todos os membros são chamados a votar. O teu voto é anónimo. O presidente divulga o resultado depois do fecho.'
+            ? 'Todos os membros são chamados a votar. O teu voto é anónimo. O presidente divulga o resultado depois do fecho, até 31 de janeiro; se não o fizer, é publicado a 1 de fevereiro.'
             : 'Todos os membros são chamados a votar. O teu voto é anónimo. O resultado é publicado a 1 de janeiro.'
       : 'Cada membro elegível tem um voto anónimo.');
     return brandedEmail({

@@ -98,13 +98,19 @@ function AwardBallot({ round, model, busy, onVote }: {
       {round.closesAt && <p className="gv-deadline"><Clock3 size={16} aria-hidden="true" /> Até{' '}
         <time dateTime={round.closesAt}>{dateFormat.format(new Date(round.closesAt))}</time> (Lisboa)</p>}
       {round.annual && <p className="gv-muted">Fecha mais cedo se todos {councilors ? 'os conselheiros' : 'os membros'} votarem.</p>}
+      <p className="gv-muted">{roundModel === 'assembly'
+        ? 'O resultado é publicado a 1 de janeiro.'
+        : roundModel === 'monarchy'
+          ? 'Só o rei vê a contagem. Depois do fecho, escolhe o vencedor; se não decidir até 31 de janeiro, a 1 de fevereiro é publicado o resultado da votação.'
+          : 'Só o presidente vê a contagem. Depois do fecho, divulga o resultado ao grupo até 31 de janeiro; se não o fizer, é publicado automaticamente a 1 de fevereiro.'}</p>
       {round.hasVoted ? (
         <div className="gv-ballot-receipt" role="status">
           <CheckCircle2 size={20} aria-hidden="true" />
           <div><strong>Voto anónimo registado</strong><p>{
             roundModel === 'assembly' ? 'O resultado será publicado a 1 de janeiro.'
-              : roundModel === 'monarchy' ? 'O rei escolhe o vencedor depois do fecho.'
-                : 'O presidente divulga o resultado depois do fecho.'
+              : roundModel === 'monarchy'
+                ? 'O rei escolhe o vencedor depois do fecho. Se não decidir até 31 de janeiro, a 1 de fevereiro é publicado o resultado da votação.'
+                : 'O presidente divulga o resultado depois do fecho, até 31 de janeiro. Se não o fizer, aparece a 1 de fevereiro.'
           }</p></div>
         </div>
       ) : round.eligible ? (
@@ -241,9 +247,9 @@ function AwardPendingNotice({ round, model }: { round: AwardRound; model: Model 
       </div>
       <p className="gv-muted">{
         model === 'monarchy'
-          ? `${councilors ? 'A votação dos conselheiros fechou.' : 'A votação fechou.'} O rei vai escolher o vencedor; a 1 de fevereiro o resultado aparece automaticamente${automatic ? ` (${automatic})` : ''}.`
+          ? `${councilors ? 'A votação dos conselheiros fechou.' : 'A votação fechou.'} O rei vai escolher o vencedor. Se não o fizer até 31 de janeiro, o resultado da votação é publicado a 1 de fevereiro${automatic ? ` (${automatic})` : ''}.`
           : model === 'presidential'
-            ? `A votação fechou. O presidente pode divulgar o resultado até 31 de janeiro; a 1 de fevereiro aparece automaticamente${automatic ? ` (${automatic})` : ''}.`
+            ? `A votação fechou. O presidente vai divulgar o resultado ao grupo até 31 de janeiro. Se não o fizer, o resultado é publicado automaticamente a 1 de fevereiro${automatic ? ` (${automatic})` : ''}.`
             : 'A votação fechou. O resultado é publicado a 1 de janeiro.'
       }</p>
     </article>
