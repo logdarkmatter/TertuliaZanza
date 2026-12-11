@@ -97,20 +97,19 @@ function AwardBallot({ round, model, busy, onVote }: {
     <>
       {round.closesAt && <p className="gv-deadline"><Clock3 size={16} aria-hidden="true" /> Até{' '}
         <time dateTime={round.closesAt}>{dateFormat.format(new Date(round.closesAt))}</time> (Lisboa)</p>}
-      {round.annual && <p className="gv-muted">Fecha mais cedo se todos {councilors ? 'os conselheiros' : 'os membros'} votarem.</p>}
-      <p className="gv-muted">{roundModel === 'assembly'
-        ? 'O resultado é publicado a 1 de janeiro.'
-        : roundModel === 'monarchy'
-          ? 'Só o rei vê a contagem. Depois do fecho, escolhe o vencedor; se não decidir até 31 de janeiro, a 1 de fevereiro é publicado o resultado da votação.'
-          : 'Só o presidente vê a contagem. Depois do fecho, divulga o resultado ao grupo até 31 de janeiro; se não o fizer, é publicado automaticamente a 1 de fevereiro.'}</p>
+      {roundModel !== 'assembly' && (
+        <p className="gv-muted">{roundModel === 'monarchy'
+          ? 'Só o rei vê a contagem.'
+          : 'Só o presidente vê a contagem.'}</p>
+      )}
       {round.hasVoted ? (
         <div className="gv-ballot-receipt" role="status">
           <CheckCircle2 size={20} aria-hidden="true" />
           <div><strong>Voto anónimo registado</strong><p>{
             roundModel === 'assembly' ? 'O resultado será publicado a 1 de janeiro.'
               : roundModel === 'monarchy'
-                ? 'O rei escolhe o vencedor depois do fecho. Se não decidir até 31 de janeiro, a 1 de fevereiro é publicado o resultado da votação.'
-                : 'O presidente divulga o resultado depois do fecho, até 31 de janeiro. Se não o fizer, aparece a 1 de fevereiro.'
+                ? 'O rei escolhe o vencedor até 31 de janeiro. Se não o fizer, o resultado da votação aparece a 1 de fevereiro.'
+                : 'O presidente divulga o resultado até 31 de janeiro. Se não o fizer, aparece a 1 de fevereiro.'
           }</p></div>
         </div>
       ) : round.eligible ? (
@@ -336,12 +335,14 @@ function awardRules(model: Model, transitionalMonarchy = false) {
     transitionalMonarchy
       ? 'Na edição de 2026, todos os membros votam em segredo no membro que mais se destacou. A partir de 2027, só os conselheiros votam.'
       : 'Em dezembro, os conselheiros votam em segredo no membro que mais se destacou.',
+    'A votação fecha quando todos votarem ou às 23:59 de 31 de dezembro, hora de Lisboa.',
     'Depois do fecho, o rei escolhe qualquer membro do grupo como vencedor. A escolha do rei publica o resultado.',
     'Se o rei não decidir até 31 de janeiro, a 1 de fevereiro é publicado o mais votado. Empates e votações sem votos ficam sem atribuição.',
     'Antes do anúncio, só o rei vê a contagem.',
   ];
   if (model === 'presidential') return [
     'Em dezembro, todos os membros votam em segredo no membro que mais se destacou.',
+    'A votação fecha quando todos votarem ou às 23:59 de 31 de dezembro, hora de Lisboa.',
     'O presidente vê a contagem em tempo real e pode divulgar o resultado ao grupo depois do fecho, até 31 de janeiro.',
     'Se o presidente não divulgar, a 1 de fevereiro o resultado aparece automaticamente e todos são avisados.',
     'Antes do anúncio, só o presidente vê a contagem e o resultado.',
