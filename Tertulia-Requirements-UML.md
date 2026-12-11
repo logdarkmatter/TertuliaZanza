@@ -11,7 +11,7 @@ The slices describe the product roadmap. See [the hosted architecture](#architec
 | **1. Create, join, and browse** | Create a public or private group with a shareable code, choose its governance model, configure offices, and optionally publish initial rules. Public groups admit immediately from discovery or by code. A private group requires a code and may require approval depending on its model. | A member can join a public presidential group immediately via discovery or code. A private presidential group's invitation starts an admission request and the current president makes the final decision after the required member support. A private Anarchy group admits immediately with a valid code. |
 | **2. Manage and publish** | Appoint officeholders, manage delegated powers, view past governments, publish and revise rules, and close groups. | Members can browse a past government's chart and previous rule versions. A group manager archives a group, and a platform administrator can reactivate it. |
 | **3. Hold elections and change governance** | Propose and endorse elections, open secret voting once at least 75% of members support the proposal, and apply valid outcomes. | In a group of five, the ballot opens with four distinct endorsements. The group overview tracks the stage and links to the available action. Members see a vote receipt and, once voting closes, the aggregate result. An approved change takes effect and the previous government remains in the history. |
-| **4. Schedule events** | Create, edit, and cancel group events. Filter the calendar, receive notifications, respond to invitations, and discuss individual events. | A notification opens the event where the member can update their RSVP, see confirmed attendees, and manage their own posts. The discussion remains available after an edit or cancellation. |
+| **4. Schedule events** | Create, edit, and cancel one-off or recurring group events. Filter the calendar, receive notifications, respond to invitations, and discuss individual events. | A notification opens the event where the member can update their RSVP, see confirmed attendees, and manage their own posts. A weekly series shows only its next occurrence in the upcoming list, and its detail lists every materialized date. The discussion remains available after an edit or cancellation. |
 | **5. Post gossip and moderate content** | Read the gossip feed, post anonymously, and manage the platform through an administration dashboard. | A member can post again once the next daily window opens. An administrator can hide a post from the dashboard. |
 
 ### First slice
@@ -37,6 +37,7 @@ The slices describe the product roadmap. See [the hosted architecture](#architec
 | Elections | Any active member can propose or endorse an election to fill offices or change the governance model. A leadership proposal supports selecting eligible candidates individually or all at once. The proposal counts as the author's endorsement. Each current member can endorse it once. A secret ballot opens automatically once distinct endorsements reach at least 75% of current members, rounded up to a whole person. At opening, the app fixes the list of eligible voters. The ballot shows its closing time and confirms receipt. Members see only aggregate totals once the election is counted. The group overview displays the current stage and links to the eligible action or latest result. |
 | Zanza de Ouro | The annual award ballot opens automatically on December 1 in Lisbon. The edition freezes its governance model and electorate at opening. In an assembly every current member votes and the winner appears on January 1. In a presidency every current member votes; only the sitting president sees the tally and result, may publish from the close until January 31, and otherwise the result appears on February 1. In a monarchy only councilors vote, except the 2026 edition which keeps the all-member electorate; after the close the king may choose any current member and publish immediately, or the councilors' plurality is published on February 1. A tie, no votes, or a winner who left the group results in no award. Opening alerts target voters, the leader receives a private decision alert, and publication alerts the whole group in the bell and by email. |
 | Events | Every group has a calendar with upcoming and past filters. The past list includes cancelled events. Authorized members can manage events, and members receive notifications. Each event has a shareable link, and new notifications open that event directly. A member can answer yes, no, or maybe and change that response. Each member has one response per event. Members can see the response counts and the names of those who answered yes. |
+| Recurring events | An event can repeat daily, weekly, monthly, or yearly, with an interval from 1 to 52, optional weekdays for weekly series, and an end by date, occurrence count up to 400, or never. Series materialize ordinary event rows so RSVPs, discussions, polls, and reminders work per occurrence. The upcoming list shows only the next occurrence of each series, and the past list shows its most recent occurrence. The detail lists the series dates. Editing or cancelling offers this occurrence, this and following, or the entire series; past occurrences can only be changed individually. Past occurrences are never rewritten; schedule changes replace future dates and warn that their RSVPs, posts, and polls are lost. Never-ending series are extended 12 months ahead at creation and by a daily cron job. The monthly pattern skips shorter months, and a 29 February yearly pattern only occurs in leap years. |
 | Event discussion | Each event has a discussion. Group members can publish text posts and see each post's author and publication time. Members can edit or delete their own posts. Posts remain attached to the event after edits and cancellation. |
 | Gossip | Every group has a gossip feed. The feed displays posts without identifying the author. The system enforces a limit of one post per day. |
 | Group lifecycle | An authorized group manager can close a group. Closing archives the group, suspends access and new entries, and preserves its records. Platform administrators can archive and reactivate groups from the administration dashboard. |
@@ -176,6 +177,21 @@ classDiagram
         publishedAt
         editedAt
     }
+    class EventSeries["Event series"] {
+        frequency
+        interval
+        weekdays
+        anchorDate
+        endsOn
+        occurrenceLimit
+        active
+    }
+    class Event {
+        date
+        time
+        cancelled
+        seriesException
+    }
 
     Group "1" -- "1..*" GovernancePeriod : has
     GovernancePeriod "1" -- "0..*" Election : governs
@@ -187,6 +203,8 @@ classDiagram
     Election "1" -- "0..*" Ballot : receives
     Ballot "0..*" --> "1" BallotOption : selects
     Group "1" -- "0..*" Event : schedules
+    Group "1" -- "0..*" EventSeries : defines
+    EventSeries "1" -- "0..*" Event : materializes
     Event "1" -- "0..*" EventResponse : receives
     Membership "1" -- "0..*" EventResponse : submits
     Event "1" -- "0..*" EventPost : hosts

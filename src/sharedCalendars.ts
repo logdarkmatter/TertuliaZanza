@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { EventInput, EventResponse, SharedCalendar } from './activity';
+import type { EventInput, EventResponse, EventScope, SharedCalendar } from './activity';
 import type { AccountClient } from './supabase';
 
 export type HostedCalendarActions = {
   unavailable: boolean;
   onSave: (event: EventInput, id: string, create: boolean) => Promise<string | undefined>;
   onRespond: (id: string, response: EventResponse) => Promise<string | undefined>;
-  onCancel: (id: string) => Promise<string | undefined>;
+  onCancel: (id: string, scope?: EventScope) => Promise<string | undefined>;
 };
 
 export function useSharedCalendars(client?: AccountClient) {

@@ -5,11 +5,12 @@ import { FieldError, FieldLabel } from './AccountFields';
 import { AgendaPollsPanel } from './AgendaPollsPanel';
 import { GossipPanel } from './GossipPanel';
 import {
-  cancelEvent, deleteEventPost, editEventPost, eventDescriptionLimit, getEventAgendaPeriod, getEventAttendees, getEventInputErrors, getEventPosts, getEventResponseCounts,
-  getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate,
-  getNotifications, publishEventPost, respondToEvent, saveEvent,
+  cancelEvent, deleteEventPost, editEventPost, eventDescriptionLimit, formatEventDate, getAgendaEvents, getEventAttendees, getEventInputErrors,
+  getEventPosts, getEventResponseCounts, getEventSeries, getEventSeriesBadge, getEventSeriesLabel, getEventSeriesOccurrences,
+  getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getGroupEventSeries, getLisbonDate, getIsoWeekday, getWeekdayLabel, getWeekdayLongLabel,
+  getNotifications, normalizeEventRecurrence, publishEventPost, respondToEvent, saveEvent,
 } from './activity';
-import type { EventPost, EventResponse, GroupEvent, GroupNotification } from './activity';
+import type { EventFrequency, EventInput, EventPost, EventRecurrence, EventResponse, EventScope, EventSeries, GroupEvent, GroupNotification } from './activity';
 import { canManageGroupOperations, isGroupMember } from './domain';
 import type { Group, GroupFeatureProps, Person } from './domain';
 import { useFormValidation } from './formValidation';
@@ -46,7 +47,81 @@ function EventDate({ date }: { date: string }) {
   );
 }
 
-type EventDraft = Omit<GroupEvent, 'id' | 'cancelled' | 'responses'>;
+type EventDraft = {
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+  description: string;
+  repeats: boolean;
+  recurrence: EventRecurrence;
+  scope: EventScope;
+};
+
+const recurrenceUnits: Record<EventFrequency, [string, string]> = {
+  daily: ['dia', 'dias'],
+  weekly: ['semana', 'semanas'],
+  monthly: ['mês', 'meses'],
+  yearly: ['ano', 'anos'],
+};
+
+function defaultRecurrence(date: string): EventRecurrence {
+  return { frequency: 'weekly', interval: 1, weekdays: [getIsoWeekday(date)], endsOn: null, occurrenceLimit: null };
+}
+
+function seriesRecurrence(series: EventSeries): EventRecurrence {
+  return {
+    frequency: series.frequency,
+    interval: series.interval,
+    weekdays: [...series.weekdays],
+    endsOn: series.endsOn,
+    occurrenceLimit: series.occurrenceLimit,
+  };
+}
+
+function draftValidationInput(draft: EventDraft, series?: EventSeries): EventInput {
+  return {
+    title: draft.title,
+    date: draft.date,
+    time: draft.time,
+    location: draft.location,
+    description: draft.description,
+    recurrence: draft.repeats && !(series && draft.scope === 'occurrence') ? draft.recurrence : null,
+    scope: draft.scope,
+  };
+}
+
+function draftInput(draft: EventDraft, series?: EventSeries): EventInput {
+  const input = draftValidationInput(draft, series);
+  return {
+    ...input,
+    recurrence: input.recurrence ? normalizeEventRecurrence(input.recurrence, draft.date) : null,
+  };
+}
+
+function recurrenceSummary(draft: EventDraft): string {
+  if (!draft.date) return 'Escolhe primeiro a data de início.';
+  return getEventSeriesLabel({ ...normalizeEventRecurrence(draft.recurrence, draft.date), anchorDate: draft.date });
+}
+
+const scopeOptions: { value: EventScope; label: string }[] = [
+  { value: 'occurrence', label: 'Apenas esta ocorrência' },
+  { value: 'following', label: 'Esta e as seguintes' },
+  { value: 'series', label: 'Toda a série' },
+];
+
+function saveNotice(draft: EventDraft, creating: boolean, series?: EventSeries): string {
+  if (creating) return draft.repeats ? 'Série criada.' : 'Evento criado.';
+  if (draft.scope && draft.scope !== 'occurrence' && (series || draft.repeats)) {
+    return draft.scope === 'following' ? 'Ocorrências atualizadas.' : 'Série atualizada.';
+  }
+  if (draft.repeats && !series) return 'Série criada.';
+  return 'Evento atualizado.';
+}
+
+function cancelNotice(scope: EventScope): string {
+  return scope === 'following' ? 'Ocorrências canceladas.' : scope === 'series' ? 'Série cancelada.' : 'Evento cancelado.';
+}
 
 const responseOptions = [
   { value: 'yes', label: 'Sim' },
@@ -62,8 +137,8 @@ function EventMetadata({ event }: { event: GroupEvent }) {
   </div>;
 }
 
-function EventListItem({ groupId, event, actorId, upcoming }: {
-  groupId: string; event: GroupEvent; actorId: string; upcoming: boolean;
+function EventListItem({ groupId, event, actorId, upcoming, series }: {
+  groupId: string; event: GroupEvent; actorId: string; upcoming: boolean; series?: EventSeries;
 }) {
   const response = responseOptions.find(({ value }) => value === event.responses?.[actorId]);
   return <li className="activity-card activity-event activity-event--summary">
@@ -72,6 +147,7 @@ function EventListItem({ groupId, event, actorId, upcoming }: {
       <div className="activity-event__title">
         <h3>{event.title}</h3>
         {event.cancelled && <span className="activity-event__status">Cancelado</span>}
+        {series && <span className="activity-event__series" title={getEventSeriesLabel(series)}>{getEventSeriesBadge(series)}</span>}
       </div>
       <EventMetadata event={event} />
       {!event.cancelled && (response || upcoming) && <p className="activity-event__response" data-response={response?.value}>
@@ -82,6 +158,30 @@ function EventListItem({ groupId, event, actorId, upcoming }: {
       Ver evento <ArrowRight size={16} aria-hidden="true" />
     </a>
   </li>;
+}
+
+function EventSeriesDates({ group, event }: { group: Group; event: GroupEvent }) {
+  const series = getEventSeries(group, event);
+  if (!series) return null;
+  const occurrences = getEventSeriesOccurrences(group, series.id);
+  if (occurrences.length === 0) return null;
+  return <details className="activity-event-disclosure activity-series-dates">
+    <summary>
+      <CalendarDays size={17} aria-hidden="true" />
+      <span>Datas desta série</span>
+      <span className="activity-event-disclosure__count" aria-hidden="true">{occurrences.length}</span>
+      <ChevronDown className="activity-event-disclosure__chevron" size={17} aria-hidden="true" />
+    </summary>
+    <p className="activity-copy activity-series-dates__summary">{getEventSeriesLabel(series)}</p>
+    <ol className="activity-series-dates__list" aria-label="Datas desta série">
+      {occurrences.map((occurrence) => <li key={occurrence.id}>
+        <a href={getGroupEventHref(group.id, occurrence.id)} aria-current={occurrence.id === event.id ? 'page' : undefined}>
+          {formatEventDate(occurrence.date)}{occurrence.time ? ` · ${occurrence.time}` : ''}
+        </a>
+        {occurrence.cancelled && <span className="activity-series-dates__cancelled">Cancelado</span>}
+      </li>)}
+    </ol>
+  </details>;
 }
 
 function EventAttendance({ group, actorId, event, onRespond, pending, shared }: {
@@ -342,29 +442,104 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
   const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
   const [editor, setEditor] = useState<{ id: string; creating: boolean; draft: EventDraft }>();
   const [confirmId, setConfirmId] = useState<string>();
+  const [cancelScope, setCancelScope] = useState<EventScope>('occurrence');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const sharedIds = new Set(group.sharedCalendar?.events?.map(({ id }) => id));
-  const validation = useFormValidation(editor ? getEventInputErrors(editor.draft) : {});
+  const seriesById = new Map(getGroupEventSeries(group).map((series) => [series.id, series]));
   const today = getLisbonDate();
   const eventDetail = eventId !== undefined;
   const showPolls = !eventDetail && agendaView === 'polls' && !!client;
   const calendarLoading = Boolean(sharedCalendar && !group.sharedCalendar && !sharedCalendar.unavailable);
-  const visibleEvents = events.filter((event) => eventDetail ? event.id === eventId : getEventAgendaPeriod(event, today) === period);
+  const editorEvent = editor && !editor.creating ? events.find((event) => event.id === editor.id) : undefined;
+  const editorSeries = editorEvent?.seriesId ? seriesById.get(editorEvent.seriesId) : undefined;
+  const validation = useFormValidation(editor ? getEventInputErrors(draftValidationInput(editor.draft, editorSeries)) : {});
+  const visibleEvents = eventDetail
+    ? events.filter((event) => event.id === eventId)
+    : getAgendaEvents(events, period, today);
   if (!eventDetail && period === 'past') visibleEvents.reverse();
 
   function startEditing(event?: GroupEvent) {
     validation.reset();
     setConfirmId(undefined);
     setError('');
+    const series = event?.seriesId ? seriesById.get(event.seriesId) : undefined;
+    const date = event?.date ?? getLisbonDate();
     setEditor(event
-      ? { id: event.id, creating: false, draft: { title: event.title, date: event.date, time: event.time, location: event.location, description: event.description } }
-      : { id: crypto.randomUUID(), creating: true, draft: { title: '', date: getLisbonDate(), time: '', location: '', description: '' } });
+      ? {
+        id: event.id, creating: false,
+        draft: {
+          title: event.title, date: event.date, time: event.time, location: event.location, description: event.description,
+          repeats: !!series, recurrence: series ? seriesRecurrence(series) : defaultRecurrence(date), scope: 'occurrence',
+        },
+      }
+      : {
+        id: crypto.randomUUID(), creating: true,
+        draft: {
+          title: '', date, time: '', location: '', description: '',
+          repeats: false, recurrence: defaultRecurrence(date), scope: 'occurrence',
+        },
+      });
   }
 
-  function changeField(field: keyof EventDraft, value: string) {
+  function updateDraft(update: (draft: EventDraft) => EventDraft) {
     setError('');
-    setEditor((current) => current && { ...current, draft: { ...current.draft, [field]: value } });
+    setEditor((current) => current && { ...current, draft: update(current.draft) });
+  }
+
+  function changeField(field: 'title' | 'date' | 'time' | 'location' | 'description', value: string) {
+    updateDraft((draft) => {
+      if (field !== 'date' || !value) return { ...draft, [field]: value };
+      const previousWeekday = draft.date ? getIsoWeekday(draft.date) : null;
+      const nextWeekday = getIsoWeekday(value);
+      let recurrence = draft.recurrence;
+      if (recurrence.frequency === 'weekly') {
+        const weekdays = previousWeekday !== null && previousWeekday !== nextWeekday
+          ? recurrence.weekdays.filter((day) => day !== previousWeekday)
+          : recurrence.weekdays;
+        recurrence = { ...recurrence, weekdays: [...new Set([...weekdays, nextWeekday])].sort((first, second) => first - second) };
+      }
+      if (recurrence.endsOn === draft.date) recurrence = { ...recurrence, endsOn: value };
+      return { ...draft, date: value, recurrence: normalizeEventRecurrence(recurrence, value) };
+    });
+  }
+
+  function changeRecurrence(update: Partial<EventRecurrence>) {
+    updateDraft((draft) => {
+      const recurrence = { ...draft.recurrence, ...update };
+      if (recurrence.frequency === 'weekly' && recurrence.weekdays.length === 0) {
+        recurrence.weekdays = [draft.date ? getIsoWeekday(draft.date) : 1];
+      }
+      return { ...draft, recurrence };
+    });
+  }
+
+  function changeScope(scope: EventScope) {
+    updateDraft((draft) => ({
+      ...draft,
+      scope,
+      repeats: scope === 'occurrence' && editorSeries ? true : draft.repeats,
+    }));
+  }
+
+  function toggleWeekday(day: number) {
+    updateDraft((draft) => {
+      const weekdays = draft.recurrence.weekdays.includes(day)
+        ? draft.recurrence.weekdays.filter((value) => value !== day)
+        : [...draft.recurrence.weekdays, day].sort((first, second) => first - second);
+      return { ...draft, recurrence: { ...draft.recurrence, weekdays } };
+    });
+  }
+
+  function changeEndsMode(mode: 'never' | 'date' | 'count') {
+    updateDraft((draft) => ({
+      ...draft,
+      recurrence: {
+        ...draft.recurrence,
+        endsOn: mode === 'date' ? draft.recurrence.endsOn ?? draft.date : null,
+        occurrenceLimit: mode === 'count' ? draft.recurrence.occurrenceLimit ?? 10 : null,
+      },
+    }));
   }
 
   async function runCalendarChange(action: () => Promise<string | undefined> | string | undefined) {
@@ -387,19 +562,20 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
     if (!editor || pending) return;
     setError('');
     if (!validation.check()) return;
+    const input = draftInput(editor.draft, editorSeries);
     const saved = await runCalendarChange(() => sharedCalendar && (editor.creating || sharedIds.has(editor.id))
-      ? sharedCalendar.onSave(editor.draft, editor.id, editor.creating)
-      : onUpdate((current) => saveEvent(current, actor.id, editor.draft, editor.creating ? undefined : editor.id),
-        editor.creating ? 'Evento criado.' : 'Evento atualizado.'));
+      ? sharedCalendar.onSave(input, editor.id, editor.creating)
+      : onUpdate((current) => saveEvent(current, actor.id, input, editor.creating ? undefined : editor.id),
+        saveNotice(editor.draft, editor.creating, editorSeries)));
     if (saved) {
       setEditor(undefined);
       if (eventId === undefined) setPeriod(editor.draft.date < today ? 'past' : 'upcoming');
     }
   }
 
-  async function confirmCancellation(id: string) {
-    const saved = await runCalendarChange(() => sharedCalendar && sharedIds.has(id) ? sharedCalendar.onCancel(id)
-      : onUpdate((current) => cancelEvent(current, actor.id, id), 'Evento cancelado.'));
+  async function confirmCancellation(id: string, scope: EventScope) {
+    const saved = await runCalendarChange(() => sharedCalendar && sharedIds.has(id) ? sharedCalendar.onCancel(id, scope)
+      : onUpdate((current) => cancelEvent(current, actor.id, id, scope), cancelNotice(scope)));
     if (saved) setConfirmId(undefined);
   }
 
@@ -439,31 +615,143 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
           </div>
         )}
 
-        {canEdit && editor && (
-          <form className="activity-card activity-event-form activity-rich-editor" ref={validation.formRef} onSubmit={submitEvent} noValidate>
+        {canEdit && editor && (() => {
+          const draft = editor.draft;
+          const recurrence = draft.recurrence;
+          const anchorWeekday = getIsoWeekday(draft.date);
+          const endsMode = recurrence.endsOn ? 'date' : recurrence.occurrenceLimit !== null ? 'count' : 'never';
+          const recurrenceLocked = !!editorSeries && draft.scope === 'occurrence';
+          const scopeChoices = editorEvent && editorEvent.date < today ? scopeOptions.slice(0, 1) : scopeOptions;
+          const recurrenceError = validation.field('recurrence').error;
+          const weekdaysError = validation.field('weekdays').error;
+          const endsOnError = validation.field('endsOn').error;
+          const occurrenceLimitError = validation.field('occurrenceLimit').error;
+          return <form className="activity-card activity-event-form activity-rich-editor" ref={validation.formRef} onSubmit={submitEvent} noValidate>
             <h3>{editor.creating ? 'Novo evento' : 'Editar evento'}</h3>
-            <EventEditorField label="Título do evento" {...validation.field('title')} value={editor.draft.title} disabled={pending}
+            <EventEditorField label="Título do evento" {...validation.field('title')} value={draft.title} disabled={pending}
               maxLength={100} onChange={(value) => changeField('title', value)} required autoFocus />
             <div className="activity-event-form__columns">
-              <EventEditorField label="Data" type="date" {...validation.field('date')} value={editor.draft.date} disabled={pending}
+              <EventEditorField label="Data" type="date" {...validation.field('date')} value={draft.date} disabled={pending}
                 onChange={(value) => changeField('date', value)} required />
-              <EventEditorField label="Hora" type="time" {...validation.field('time')} value={editor.draft.time} disabled={pending}
+              <EventEditorField label="Hora" type="time" {...validation.field('time')} value={draft.time} disabled={pending}
                 onChange={(value) => changeField('time', value)} />
             </div>
-            {sharedCalendar && (editor.creating || sharedIds.has(editor.id)) && !editor.draft.time &&
+            {sharedCalendar && (editor.creating || sharedIds.has(editor.id)) && !draft.time &&
               <p className="activity-copy">Sem hora indicada, o lembrete usa as 09:00 em Lisboa como início do evento.</p>}
-            <EventEditorField label="Local" {...validation.field('location')} value={editor.draft.location} disabled={pending}
+            <EventEditorField label="Local" {...validation.field('location')} value={draft.location} disabled={pending}
               maxLength={120} onChange={(value) => changeField('location', value)} />
             <fieldset className="rules-editor__fields" disabled={pending}>
-              <RuleTextEditor label="Descrição do evento" {...validation.field('description')} value={editor.draft.description}
+              <RuleTextEditor label="Descrição do evento" {...validation.field('description')} value={draft.description}
                 maxLength={eventDescriptionLimit} rows={3} showCharacterCount onChange={(value) => changeField('description', value)} />
+            </fieldset>
+            {editorSeries && (
+              <fieldset className="activity-event-form__scope" disabled={pending}>
+                <legend>Aplicar alterações a</legend>
+                <div className="activity-event-form__scope-options">
+                  {scopeChoices.map((option) => <label key={option.value}>
+                    <input type="radio" name="event-scope" value={option.value} checked={draft.scope === option.value}
+                      onChange={() => changeScope(option.value)} />
+                    <span>{option.label}</span>
+                  </label>)}
+                </div>
+                <p className="activity-copy">
+                  {editorEvent && editorEvent.date < today
+                    ? 'Esta ocorrência já passou; as alterações ficam limitadas a esta data.'
+                    : draft.scope === 'occurrence'
+                      ? 'As restantes datas da série não são alteradas.'
+                      : draft.scope === 'following'
+                        ? 'As datas desta série a partir desta ocorrência são atualizadas.'
+                        : 'As datas futuras desta série são atualizadas.'}
+                </p>
+                {draft.scope !== 'occurrence' && draft.repeats && (
+                  <p className="activity-event-form__warning" role="note">
+                    Se alterares o padrão da repetição, as datas futuras são recriadas e perdem-se as respostas, publicações e votações dessas datas.
+                  </p>
+                )}
+              </fieldset>
+            )}
+            <fieldset className="activity-event-form__recurrence" disabled={pending}>
+              <legend>Repetição</legend>
+              <label className="activity-event-form__check">
+                <input type="checkbox" checked={draft.repeats} disabled={recurrenceLocked}
+                  onChange={(change) => updateDraft((current) => ({ ...current, repeats: change.target.checked }))} />
+                <span>Repetir evento</span>
+              </label>
+              {recurrenceLocked && <p className="activity-copy">
+                Esta ocorrência faz parte de uma série. Para alterar a repetição, escolhe «Esta e as seguintes» ou «Toda a série».
+              </p>}
+              {!draft.repeats && editorSeries && draft.scope !== 'occurrence' && <p className="activity-copy">
+                A série termina nesta ocorrência; as datas seguintes deixam de existir.
+              </p>}
+              {draft.repeats && !recurrenceLocked && <>
+                <div className="activity-event-form__columns">
+                  <label className="activity-event-form__field">
+                    <span className="activity-event-form__label">Frequência</span>
+                    <select value={recurrence.frequency}
+                      onChange={(change) => changeRecurrence({ frequency: change.target.value as EventFrequency })}>
+                      <option value="daily">Todos os dias</option>
+                      <option value="weekly">Todas as semanas</option>
+                      <option value="monthly">Todos os meses</option>
+                      <option value="yearly">Todos os anos</option>
+                    </select>
+                  </label>
+                  <label className="activity-event-form__field">
+                    <span className="activity-event-form__label">Intervalo</span>
+                    <span className="activity-event-form__interval">
+                      <span>A cada</span>
+                      <input type="number" min={1} max={52} inputMode="numeric" value={recurrence.interval}
+                        aria-invalid={recurrenceError ? true : undefined}
+                        onChange={(change) => changeRecurrence({ interval: Number(change.target.value) })} />
+                      <span>{recurrenceUnits[recurrence.frequency][recurrence.interval === 1 ? 0 : 1]}</span>
+                    </span>
+                  </label>
+                </div>
+                {recurrence.frequency === 'weekly' && (
+                  <div className="activity-weekdays">
+                    <span className="activity-event-form__label">Dias da semana</span>
+                    <div className="activity-weekdays__options" role="group" aria-label="Dias da semana">
+                      {[1, 2, 3, 4, 5, 6, 7].map((day) => <button type="button" key={day} className="activity-weekdays__day"
+                        aria-pressed={recurrence.weekdays.includes(day)} disabled={day === anchorWeekday}
+                        title={day === anchorWeekday ? 'O dia de início faz sempre parte da repetição.' : getWeekdayLongLabel(day)}
+                        onClick={() => toggleWeekday(day)}>{getWeekdayLabel(day)}</button>)}
+                    </div>
+                    {weekdaysError && <p className="activity-error" role="alert">{weekdaysError}</p>}
+                  </div>
+                )}
+                <fieldset className="activity-event-form__ends">
+                  <legend>Termina</legend>
+                  <div className="activity-event-form__ends-options">
+                    <label><input type="radio" name="event-ends" checked={endsMode === 'never'}
+                      onChange={() => changeEndsMode('never')} /> Nunca</label>
+                    <label><input type="radio" name="event-ends" checked={endsMode === 'date'}
+                      onChange={() => changeEndsMode('date')} /> Numa data</label>
+                    <label><input type="radio" name="event-ends" checked={endsMode === 'count'}
+                      onChange={() => changeEndsMode('count')} /> Após um número de ocorrências</label>
+                  </div>
+                  {endsMode === 'date' && <label className="activity-event-form__field">
+                    <span className="activity-event-form__label">Data final</span>
+                    <input type="date" value={recurrence.endsOn ?? ''} aria-invalid={endsOnError ? true : undefined}
+                      onChange={(change) => changeRecurrence({ endsOn: change.target.value || null })} />
+                    {endsOnError && <p className="activity-error" role="alert">{endsOnError}</p>}
+                  </label>}
+                  {endsMode === 'count' && <label className="activity-event-form__field">
+                    <span className="activity-event-form__label">Número de ocorrências</span>
+                    <input type="number" min={1} max={400} inputMode="numeric" value={recurrence.occurrenceLimit ?? 1}
+                      aria-invalid={occurrenceLimitError ? true : undefined}
+                      onChange={(change) => changeRecurrence({ occurrenceLimit: Number(change.target.value) })} />
+                    {occurrenceLimitError && <p className="activity-error" role="alert">{occurrenceLimitError}</p>}
+                  </label>}
+                </fieldset>
+                {recurrenceError && <p className="activity-error" role="alert">{recurrenceError}</p>}
+                <p className="activity-copy activity-event-form__summary">Repetição: {recurrenceSummary(draft)}</p>
+              </>}
             </fieldset>
             <div className="activity-actions">
               <button type="submit" className="button button--primary" disabled={pending}>{editor.creating ? 'Publicar evento' : 'Guardar alterações'}</button>
               <button type="button" className="button button--quiet" disabled={pending} onClick={() => { setEditor(undefined); setError(''); }}>Fechar</button>
             </div>
-          </form>
-        )}
+          </form>;
+        })()}
 
         {error && <p className="activity-error" role="alert">{error}</p>}
         {sharedCalendar?.unavailable && <p className="activity-error" role="alert">Não foi possível carregar a agenda partilhada.</p>}
@@ -475,47 +763,76 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
         )}
         {visibleEvents.length > 0 && (
           <ul className="activity-list">
-            {visibleEvents.map((event) => !eventDetail ? <EventListItem key={event.id} groupId={group.id}
-              event={event} actorId={actor.id} upcoming={period === 'upcoming'} /> : (
-              <li className="activity-card activity-event activity-event--detail" key={event.id}>
-                <EventDate date={event.date} />
-                <div className="activity-event__content">
-                  <div className="activity-event__title">
-                    <h2>{event.title}</h2>
-                    {event.cancelled && <span className="activity-event__status">Cancelado</span>}
+            {visibleEvents.map((event) => {
+              const series = event.seriesId ? seriesById.get(event.seriesId) : undefined;
+              return !eventDetail ? <EventListItem key={event.id} groupId={group.id}
+                event={event} actorId={actor.id} upcoming={period === 'upcoming'} series={series} /> : (
+                <li className="activity-card activity-event activity-event--detail" key={event.id}>
+                  <EventDate date={event.date} />
+                  <div className="activity-event__content">
+                    <div className="activity-event__title">
+                      <h2>{event.title}</h2>
+                      {event.cancelled && <span className="activity-event__status">Cancelado</span>}
+                      {series && <span className="activity-event__series" title={getEventSeriesLabel(series)}>{getEventSeriesBadge(series)}</span>}
+                    </div>
+                    <EventMetadata event={event} />
                   </div>
-                  <EventMetadata event={event} />
-                </div>
-                <div className="activity-event__body">
-                  {event.description && <FormattedRuleText className="activity-copy activity-event-description" value={event.description} baseHeading={3} />}
-                  {!event.cancelled && <EventAttendance group={group} actorId={actor.id} event={event}
-                    shared={sharedIds.has(event.id)} pending={pending} onRespond={(response) => saveResponse(event.id, response)} />}
-                  <div className="activity-event__controls">
-                    <EventShare href={getGroupEventHref(group.id, event.id)} />
-                    {canEdit && !event.cancelled && (
-                      confirmId === event.id ? (
-                        <div className="activity-actions">
-                          <button type="button" className="button activity-danger" disabled={pending} onClick={() => void confirmCancellation(event.id)}>Confirmar cancelamento</button>
-                          <button type="button" className="button button--quiet" disabled={pending} onClick={() => setConfirmId(undefined)}>Voltar</button>
-                        </div>
-                      ) : (
-                        <div className="activity-actions">
-                          <button type="button" className="button button--quiet" disabled={pending} aria-label={`Editar evento ${event.title}`} onClick={() => startEditing(event)}>Editar</button>
-                          <button type="button" className="button button--quiet" disabled={pending} aria-label={`Cancelar evento ${event.title}`} onClick={() => { setConfirmId(event.id); setEditor(undefined); setError(''); }}>Cancelar evento</button>
-                        </div>
-                      )
-                    )}
+                  <div className="activity-event__body">
+                    {event.description && <FormattedRuleText className="activity-copy activity-event-description" value={event.description} baseHeading={3} />}
+                    {!event.cancelled && <EventAttendance group={group} actorId={actor.id} event={event}
+                      shared={sharedIds.has(event.id)} pending={pending} onRespond={(response) => saveResponse(event.id, response)} />}
+                    <div className="activity-event__controls">
+                      <EventShare href={getGroupEventHref(group.id, event.id)} />
+                      {canEdit && !event.cancelled && (
+                        confirmId === event.id ? (
+                          <div className="activity-card activity-event-form__cancellation">
+                            <p className="activity-copy">
+                              {series ? 'Escolhe que ocorrências desta série queres cancelar.' : 'Queres cancelar este evento?'}
+                            </p>
+                            {series && <fieldset className="activity-event-form__scope" disabled={pending}>
+                              <legend>Cancelar</legend>
+                              <div className="activity-event-form__scope-options">
+                                {(event.date < today ? scopeOptions.slice(0, 1) : scopeOptions).map((option) => <label key={option.value}>
+                                  <input type="radio" name="cancel-scope" value={option.value} checked={cancelScope === option.value}
+                                    onChange={() => setCancelScope(option.value)} />
+                                  <span>{option.label}</span>
+                                </label>)}
+                              </div>
+                              {event.date < today && <p className="activity-copy">
+                                Esta ocorrência já passou; só pode ser cancelada individualmente.
+                              </p>}
+                              {cancelScope !== 'occurrence' && <p className="activity-event-form__warning" role="note">
+                                As ocorrências abrangidas ficam canceladas e as datas futuras da série deixam de ser geradas.
+                              </p>}
+                            </fieldset>}
+                            <div className="activity-actions">
+                              <button type="button" className="button activity-danger" disabled={pending}
+                                onClick={() => void confirmCancellation(event.id, series ? cancelScope : 'occurrence')}>Confirmar cancelamento</button>
+                              <button type="button" className="button button--quiet" disabled={pending}
+                                onClick={() => setConfirmId(undefined)}>Voltar</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="activity-actions">
+                            <button type="button" className="button button--quiet" disabled={pending} aria-label={`Editar evento ${event.title}`} onClick={() => startEditing(event)}>Editar</button>
+                            <button type="button" className="button button--quiet" disabled={pending} aria-label={`Cancelar evento ${event.title}`}
+                              onClick={() => { setConfirmId(event.id); setCancelScope('occurrence'); setEditor(undefined); setError(''); }}>Cancelar evento</button>
+                          </div>
+                        )
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="activity-event__extras">
-                  {!event.cancelled && <EventAttendees group={group} event={event} expanded />}
-                  {client && sharedIds.has(event.id) && <AgendaPollsPanel client={client} groupId={group.id} event={event}
-                    noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
-                  <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded
-                    social={sharedIds.has(event.id) ? social : undefined} />
-                </div>
-              </li>
-            ))}
+                  <div className="activity-event__extras">
+                    <EventSeriesDates group={group} event={event} />
+                    {!event.cancelled && <EventAttendees group={group} event={event} expanded />}
+                    {client && sharedIds.has(event.id) && <AgendaPollsPanel client={client} groupId={group.id} event={event}
+                      noticeId={noticeId} events={group.sharedCalendar?.events ?? []} />}
+                    <EventDiscussion group={group} actor={actor} onUpdate={onUpdate} event={event} expanded
+                      social={sharedIds.has(event.id) ? social : undefined} />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </>}

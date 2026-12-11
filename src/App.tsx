@@ -10,7 +10,7 @@ import type { ProfileSection } from './AccountProfilePage';
 import { useAccountAvatar, useSharedAvatarUrls } from './accountAvatar';
 import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
-import { getEventAgendaPeriod, getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
+import { getAgendaEvents, getEventAgendaPeriod, getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
 import { getAdmissionAction, getApplicantRequest } from './admissions';
 import { AdminPanel } from './AdminPanel';
 import { Brand } from './Brand';
@@ -343,7 +343,10 @@ function EventList({ entries, emptyMessage }: { entries: ReturnType<typeof getEv
 function AccountAgenda({ groups }: { groups: Group[] }) {
   const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
   const today = getLisbonDate();
-  const entries = getEvents(groups).filter(({ event }) => getEventAgendaPeriod(event, today) === period);
+  const entries = groups.flatMap((group) =>
+    getAgendaEvents(getGroupEventHistory(group), period, today).map((event) => ({ group, event })))
+    .sort((first, second) =>
+      `${first.event.date}T${first.event.time}`.localeCompare(`${second.event.date}T${second.event.time}`));
   if (period === 'past') entries.reverse();
 
   return (
@@ -915,11 +918,17 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
       unavailable: calendarError,
       onSave: (event, id, create) => apply(client.rpc('tz_save_shared_event', {
         p_group_id: groupId, p_event_id: id, p_input: event, p_create: create,
-      }), create ? 'Evento criado.' : 'Evento atualizado.'),
+      }), create ? (event.recurrence ? 'Série criada.' : 'Evento criado.')
+        : event.scope === 'following' ? 'Ocorrências atualizadas.'
+          : event.scope === 'series' ? 'Série atualizada.'
+            : event.recurrence ? 'Série criada.' : 'Evento atualizado.'),
       onRespond: (id, response) => apply(client.rpc('tz_respond_shared_event', {
         p_group_id: groupId, p_event_id: id, p_response: response,
       }), 'Resposta guardada.'),
-      onCancel: (id) => apply(client.rpc('tz_cancel_shared_event', { p_group_id: groupId, p_event_id: id }), 'Evento cancelado.'),
+      onCancel: (id, scope = 'occurrence') => apply(scope === 'occurrence'
+        ? client.rpc('tz_cancel_shared_event', { p_group_id: groupId, p_event_id: id })
+        : client.rpc('tz_cancel_shared_event_scope', { p_group_id: groupId, p_event_id: id, p_scope: scope }),
+        scope === 'following' ? 'Ocorrências canceladas.' : scope === 'series' ? 'Série cancelada.' : 'Evento cancelado.'),
     };
   }
 

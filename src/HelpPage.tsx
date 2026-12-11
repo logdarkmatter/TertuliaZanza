@@ -63,6 +63,10 @@ const faq = [
         answer: 'Na Agenda do grupo, abre o evento e escolhe Sim, Não ou Talvez. Nas votações do dia a dia, quem gere a Agenda pode publicar uma pergunta com opções e prazo, com ou sem ligação a um evento. Cada membro elegível tem um voto anónimo e o resultado aparece no fim.',
       },
       {
+        title: 'Como crio um evento que se repete?',
+        answer: 'Ao criar ou editar um evento, marca «Repetir evento» e escolhe a frequência — diária, semanal, mensal ou anual —, o intervalo e, nas semanas, os dias da semana. Podes terminar a repetição numa data, após um número de ocorrências ou deixá-la sem fim. Na Agenda, os próximos eventos mostram só a próxima data de cada série. Ao abrir uma ocorrência, podes alterar ou cancelar apenas essa data, essa e as seguintes, ou toda a série. Nas ocorrências passadas, só essa data pode ser alterada ou cancelada. Se alterares o padrão, as datas futuras são recriadas e perdem-se as respostas, publicações e votações dessas datas.',
+      },
+      {
         title: 'Onde vejo as notificações?',
         answer: 'Abre o sino no topo da aplicação. Os avisos levam-te ao evento, pedido de entrada, comunicado, proposta ou votação a que dizem respeito. Podes marcar os avisos como lidos no próprio sino.',
       },
