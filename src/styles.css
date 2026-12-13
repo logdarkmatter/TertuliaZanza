@@ -367,3 +367,43 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
+
+@supports (padding: max(0px)) {
+  .topbar {
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-left: max(clamp(21px, 3.1vw, 47px), env(safe-area-inset-left));
+    padding-right: max(clamp(21px, 3.1vw, 47px), env(safe-area-inset-right));
+  }
+  .sidebar {
+    padding-top: max(27px, env(safe-area-inset-top));
+    padding-bottom: max(17px, env(safe-area-inset-bottom));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+  .workspace {
+    padding-bottom: max(51px, env(safe-area-inset-bottom));
+    padding-left: max(clamp(21px, 3.1vw, 47px), env(safe-area-inset-left));
+    padding-right: max(clamp(21px, 3.1vw, 47px), env(safe-area-inset-right));
+  }
+  .toast {
+    bottom: max(18px, env(safe-area-inset-bottom));
+    right: max(18px, env(safe-area-inset-right));
+  }
+  .skip-link {
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+  }
+  .account-access {
+    padding-top: max(clamp(1rem, 5vw, 3.75rem), env(safe-area-inset-top));
+    padding-bottom: max(clamp(1rem, 5vw, 3.75rem), env(safe-area-inset-bottom));
+    padding-left: max(clamp(1rem, 5vw, 3.75rem), env(safe-area-inset-left));
+    padding-right: max(clamp(1rem, 5vw, 3.75rem), env(safe-area-inset-right));
+  }
+}
+
+@media (max-width: 735px) {
+  @supports (padding: max(0px)) {
+    .topbar { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+    .sidebar { padding-left: max(16px, env(safe-area-inset-left)); }
+    .workspace { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  }
+}

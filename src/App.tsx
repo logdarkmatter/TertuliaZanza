@@ -10,7 +10,7 @@ import type { ProfileSection } from './AccountProfilePage';
 import { useAccountAvatar, useSharedAvatarUrls } from './accountAvatar';
 import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
-import { getEventAgendaPeriod, getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
+import { getAgendaEvents, getEventAgendaPeriod, getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
 import { getAdmissionAction, getApplicantRequest } from './admissions';
 import { AdminPanel } from './AdminPanel';
 import { Brand } from './Brand';
@@ -239,7 +239,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
             <a key={group.id} href={groupLink(group)} onClick={onClose}
               aria-current={route.page === 'group' && route.id === group.id ? 'page' : undefined}>
               <span className={`group-tile group-tile--${group.model}`}>
-                <img src={getCover(group)} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />
+                <img src={getCover(group)} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
               </span>
               <span>{group.name}</span>
             </a>
@@ -276,7 +276,7 @@ function GroupCard({ group, onJoin }: { group: Group; onJoin?: () => void }) {
   return (
     <article className="group-card">
       <div className={`group-card__cover group-card__cover--${group.model}`}>
-        <img src={getCover(group)} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />
+        <img src={getCover(group)} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
         <span className="visibility-tag"><VisibilityIcon size={13} />{isPrivate ? 'Privado' : 'Público'}</span>
       </div>
       <div className="group-card__content">
@@ -343,7 +343,10 @@ function EventList({ entries, emptyMessage }: { entries: ReturnType<typeof getEv
 function AccountAgenda({ groups }: { groups: Group[] }) {
   const [period, setPeriod] = useState<'upcoming' | 'past'>('upcoming');
   const today = getLisbonDate();
-  const entries = getEvents(groups).filter(({ event }) => getEventAgendaPeriod(event, today) === period);
+  const entries = groups.flatMap((group) =>
+    getAgendaEvents(getGroupEventHistory(group), period, today).map((event) => ({ group, event })))
+    .sort((first, second) =>
+      `${first.event.date}T${first.event.time}`.localeCompare(`${second.event.date}T${second.event.time}`));
   if (period === 'past') entries.reverse();
 
   return (
@@ -567,9 +570,11 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const [toast, setToast] = useState<{ text: string; error?: boolean }>();
   const [inviteFallback, setInviteFallback] = useState<{ code: string; url: string }>();
   const nextGroupId = useRef<string | null>(null);
+  const focusAfterNavigation = useRef(false);
 
   useEffect(() => {
     function onNavigate() {
+      focusAfterNavigation.current = true;
       setRoute(readRoute());
       setSidebarOpen(false);
       window.scrollTo(0, 0);
@@ -577,6 +582,13 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     window.addEventListener('hashchange', onNavigate);
     return () => window.removeEventListener('hashchange', onNavigate);
   }, []);
+
+  useEffect(() => {
+    if (!focusAfterNavigation.current) return;
+    focusAfterNavigation.current = false;
+    if (document.querySelector('dialog[open]')) return;
+    document.getElementById('content')?.focus({ preventScroll: true });
+  }, [route]);
 
   useEffect(() => {
     function syncStorage(event: StorageEvent) {
@@ -915,11 +927,17 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
       unavailable: calendarError,
       onSave: (event, id, create) => apply(client.rpc('tz_save_shared_event', {
         p_group_id: groupId, p_event_id: id, p_input: event, p_create: create,
-      }), create ? 'Evento criado.' : 'Evento atualizado.'),
+      }), create ? (event.recurrence ? 'Série criada.' : 'Evento criado.')
+        : event.scope === 'following' ? 'Ocorrências atualizadas.'
+          : event.scope === 'series' ? 'Série atualizada.'
+            : event.recurrence ? 'Série criada.' : 'Evento atualizado.'),
       onRespond: (id, response) => apply(client.rpc('tz_respond_shared_event', {
         p_group_id: groupId, p_event_id: id, p_response: response,
       }), 'Resposta guardada.'),
-      onCancel: (id) => apply(client.rpc('tz_cancel_shared_event', { p_group_id: groupId, p_event_id: id }), 'Evento cancelado.'),
+      onCancel: (id, scope = 'occurrence') => apply(scope === 'occurrence'
+        ? client.rpc('tz_cancel_shared_event', { p_group_id: groupId, p_event_id: id })
+        : client.rpc('tz_cancel_shared_event_scope', { p_group_id: groupId, p_event_id: id, p_scope: scope }),
+        scope === 'following' ? 'Ocorrências canceladas.' : scope === 'series' ? 'Série cancelada.' : 'Evento cancelado.'),
     };
   }
 

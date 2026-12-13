@@ -272,6 +272,10 @@ body:has(.td-dialog[open]) { overflow: hidden; }
   .td-dialog__footer { padding-left: .9rem; padding-right: .9rem; }
   .td-dialog__header { padding-top: 1rem; padding-bottom: .8rem; }
   .td-dialog__header > .td-dialog__icon-button { top: .65rem; right: .65rem; }
+  @supports (padding: max(0px)) {
+    .td-dialog__frame { max-height: calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+    .td-dialog__footer { padding-bottom: max(.9rem, env(safe-area-inset-bottom)); }
+  }
   .td-choices__options--three { grid-template-columns: 1fr; }
   .td-choices__options--three .td-choice__description { grid-column: 2; }
 }

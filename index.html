@@ -2,17 +2,17 @@
 <html lang="pt-PT">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f8faf5" />
     <meta name="description" content="Na Tertúlia Zanza, cria um grupo, junta os amigos e escolham como o querem gerir." />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png?v=2" />
     <title>Tertúlia Zanza (TZ)</title>
     <script>
       try {
-        if (localStorage.getItem('tertulia:theme') === 'dark') {
-          document.documentElement.dataset.theme = 'dark';
-          document.querySelector('meta[name="theme-color"]').content = '#111c16';
-        }
+        const saved = localStorage.getItem('tertulia:theme');
+        const dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        if (dark) document.querySelector('meta[name="theme-color"]').content = '#111c16';
       } catch {}
     </script>
   </head>
