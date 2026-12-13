@@ -24,6 +24,7 @@ import type { MotionView } from './GroupMotionsPanel';
 import { HelpPage, PublicHelpPage } from './HelpPage';
 import type { GroupIdentityChanges } from './GroupDetail';
 import { ElectionSummary } from './ElectionSummary';
+import { ErrorBoundary } from './ErrorBoundary';
 import { getGroupElectionsHref } from './electionLinks';
 import type { ElectionView } from './electionLinks';
 import { ElectionsPanel } from './ElectionsPanel';
@@ -1022,6 +1023,8 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     }
   }
 
+  const routeKey = JSON.stringify(route);
+
   return (
     <AvatarDirectory.Provider value={avatarDirectory}><div className="app-shell">
       <a href="#content" className="skip-link" onClick={(event) => {
@@ -1055,71 +1058,73 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
           </div>
         </header>
         <main className="workspace" id="content" tabIndex={-1}>
-          {(route.page === 'home' || route.page === 'join') && (
-            <Home groups={groups} admissionGroups={activeGroups} actorId={actor.id} onCreate={openCreate} />
-          )}
-          {route.page === 'drafts' && account && (
-            <PresidentialDrafts key={draftListVersion} client={account.client} onActivated={async (id) => {
-              await refresh();
-              finishGroupChange(id, 'Nomeação confirmada. O grupo está ativo.');
-            }} />
-          )}
-          {route.page === 'drafts' && !account && <a className="button button--quiet" href="#/">Voltar aos grupos</a>}
-          {route.page === 'presidency' && <PresidentialInvitation key={route.token} client={account?.client} token={route.token} />}
-          {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
-          {route.page === 'agenda' && <AccountAgenda groups={groups} />}
-          {route.page === 'help' && <HelpPage />}
-          {route.page === 'profile' && <AccountProfilePage key={actor.id} section={route.section} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
-            hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
-            onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut} />}
-          {route.page === 'admin' && (administrator ? (
-            <AdminPanel groups={state.groups} people={people} actor={actor} isHosted={!!account}
-              onSetArchived={account ? (entry, archived) => setSharedGroupArchived(entry, archived, archived ? 'Grupo arquivado.' : 'Grupo reativado.') : undefined}
-              onUpdate={(id, update, success) => updateGroup(id, update, success, true)} />
-          ) : <div className="page-heading"><h1>Área reservada</h1><a className="button button--soft" href="#/">Voltar aos grupos</a></div>)}
-          {route.page === 'group' && (group && ownRequest && ownRequest.status !== 'approved' ? (
-            <AdmissionApplicantView group={group} request={ownRequest} onRetry={() => setDialog('join')}
-              onRefresh={account ? refresh : undefined} noticeId={admissionNoticeId} />
-          ) : visibleGroup ? (
-            <GroupDetail group={visibleGroup} joined={joined} actor={actor} client={account?.client} calendarError={calendarError}
-              noticeId={route.section === 'overview' ? route.noticeId : undefined}
-              onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
-              onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id, administrator) ? () => closeCurrentGroup(visibleGroup) : undefined}
-              onLeaveGroup={joined && getGroupLeaderId(visibleGroup) !== actor.id ? () => leaveCurrentGroup(visibleGroup) : undefined}
-              overviewActions={summaryGroup && joined && route.section === 'overview' ? <ElectionSummary group={summaryGroup} actor={actor} /> : undefined}
-              onSaveIdentity={account ? (changes) => saveSharedIdentity(visibleGroup, changes) : undefined}
-              onUpdate={(update, success) => updateGroup(visibleGroup.id, update, success)}
-              navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} actorId={actor.id} /> : executiveAdministrator ? (
-                <div><a className="button button--quiet" href="#/admin">Voltar à administração</a></div>
-              ) : undefined}>
-              {(joined || executiveAdministrator) && route.section !== 'overview' ? (
-                <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
-                  eventId={route.eventId} noticeId={route.noticeId} agendaView={route.agendaView} electionView={route.electionView}
-                  motionView={route.motionView} decreeView={route.decreeView}
-                  group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
-                  administrator={administrator} saveExecutive={account ? saveSharedExecutive : undefined}
-                  client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)} sharedElections={sharedElections}
-                  refreshGroups={refresh}
-                  legacyDecrees={browserFeatures[visibleGroup.id]?.rules?.decrees}
-                  legacyConstitution={browserFeatures[visibleGroup.id]?.rules?.constitution}
-                  handover={account ? (successorId) => updateSharedGroup(account.client.rpc('tz_handover_group', {
-                    p_group_id: visibleGroup.id, p_successor_id: successorId, p_expected_revision: visibleGroup.executiveRevision ?? 0,
-                  }), 'Cargo passado. Já podes sair pela Visão geral.') : undefined}
-                  saveTerm={account ? (months) => updateSharedGroup(account.client.rpc('tz_update_group_term_months', {
-                    p_group_id: visibleGroup.id, p_term_months: months,
-                  }), 'Duração atualizada.') : undefined}
-                  invitation={joined && route.section === 'admissions' ? (
-                    <GroupInviteCard group={visibleGroup} onCopy={copyCode} onCopyInviteLink={copyInviteLink}
-                      inviteLinkFallback={inviteFallback && inviteFallback.code === visibleGroup.code ? inviteFallback.url : undefined} />
-                  ) : undefined}
-                  onUpdate={(update, success) => updateGroup(visibleGroup.id, update, success, executiveAdministrator)} />
-              ) : null}
-            </GroupDetail>
-          ) : (
-            <div className="page-heading"><h1>Grupo indisponível</h1><p>Usa um código de convite ou escolhe um grupo público.</p>
-              <a className="button button--soft" href="#/discover">Descobrir grupos</a>
-            </div>
-          ))}
+          <ErrorBoundary key={routeKey}>
+            {(route.page === 'home' || route.page === 'join') && (
+              <Home groups={groups} admissionGroups={activeGroups} actorId={actor.id} onCreate={openCreate} />
+            )}
+            {route.page === 'drafts' && account && (
+              <PresidentialDrafts key={draftListVersion} client={account.client} onActivated={async (id) => {
+                await refresh();
+                finishGroupChange(id, 'Nomeação confirmada. O grupo está ativo.');
+              }} />
+            )}
+            {route.page === 'drafts' && !account && <a className="button button--quiet" href="#/">Voltar aos grupos</a>}
+            {route.page === 'presidency' && <PresidentialInvitation key={route.token} client={account?.client} token={route.token} />}
+            {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
+            {route.page === 'agenda' && <AccountAgenda groups={groups} />}
+            {route.page === 'help' && <HelpPage />}
+            {route.page === 'profile' && <AccountProfilePage key={actor.id} section={route.section} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
+              hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
+              onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut} />}
+            {route.page === 'admin' && (administrator ? (
+              <AdminPanel groups={state.groups} people={people} actor={actor} isHosted={!!account}
+                onSetArchived={account ? (entry, archived) => setSharedGroupArchived(entry, archived, archived ? 'Grupo arquivado.' : 'Grupo reativado.') : undefined}
+                onUpdate={(id, update, success) => updateGroup(id, update, success, true)} />
+            ) : <div className="page-heading"><h1>Área reservada</h1><a className="button button--soft" href="#/">Voltar aos grupos</a></div>)}
+            {route.page === 'group' && (group && ownRequest && ownRequest.status !== 'approved' ? (
+              <AdmissionApplicantView group={group} request={ownRequest} onRetry={() => setDialog('join')}
+                onRefresh={account ? refresh : undefined} noticeId={admissionNoticeId} />
+            ) : visibleGroup ? (
+              <GroupDetail group={visibleGroup} joined={joined} actor={actor} client={account?.client} calendarError={calendarError}
+                noticeId={route.section === 'overview' ? route.noticeId : undefined}
+                onJoin={visibleGroup.visibility === 'public' ? () => joinPublicGroup(visibleGroup) : undefined}
+                onCloseGroup={joined && canCloseGroup(visibleGroup, actor.id, administrator) ? () => closeCurrentGroup(visibleGroup) : undefined}
+                onLeaveGroup={joined && getGroupLeaderId(visibleGroup) !== actor.id ? () => leaveCurrentGroup(visibleGroup) : undefined}
+                overviewActions={summaryGroup && joined && route.section === 'overview' ? <ElectionSummary group={summaryGroup} actor={actor} /> : undefined}
+                onSaveIdentity={account ? (changes) => saveSharedIdentity(visibleGroup, changes) : undefined}
+                onUpdate={(update, success) => updateGroup(visibleGroup.id, update, success)}
+                navigation={joined ? <GroupTabs group={visibleGroup} section={route.section} actorId={actor.id} /> : executiveAdministrator ? (
+                  <div><a className="button button--quiet" href="#/admin">Voltar à administração</a></div>
+                ) : undefined}>
+                {(joined || executiveAdministrator) && route.section !== 'overview' ? (
+                  <GroupSectionPanel key={`${visibleGroup.id}:${actor.id}:${route.section}:${route.eventId ?? ''}`} section={route.section}
+                    eventId={route.eventId} noticeId={route.noticeId} agendaView={route.agendaView} electionView={route.electionView}
+                    motionView={route.motionView} decreeView={route.decreeView}
+                    group={visibleGroup} actor={actor} admission={sharedAdmissions(visibleGroup)}
+                    administrator={administrator} saveExecutive={account ? saveSharedExecutive : undefined}
+                    client={account?.client} sharedCalendar={sharedCalendarActions(visibleGroup.id)} sharedElections={sharedElections}
+                    refreshGroups={refresh}
+                    legacyDecrees={browserFeatures[visibleGroup.id]?.rules?.decrees}
+                    legacyConstitution={browserFeatures[visibleGroup.id]?.rules?.constitution}
+                    handover={account ? (successorId) => updateSharedGroup(account.client.rpc('tz_handover_group', {
+                      p_group_id: visibleGroup.id, p_successor_id: successorId, p_expected_revision: visibleGroup.executiveRevision ?? 0,
+                    }), 'Cargo passado. Já podes sair pela Visão geral.') : undefined}
+                    saveTerm={account ? (months) => updateSharedGroup(account.client.rpc('tz_update_group_term_months', {
+                      p_group_id: visibleGroup.id, p_term_months: months,
+                    }), 'Duração atualizada.') : undefined}
+                    invitation={joined && route.section === 'admissions' ? (
+                      <GroupInviteCard group={visibleGroup} onCopy={copyCode} onCopyInviteLink={copyInviteLink}
+                        inviteLinkFallback={inviteFallback && inviteFallback.code === visibleGroup.code ? inviteFallback.url : undefined} />
+                    ) : undefined}
+                    onUpdate={(update, success) => updateGroup(visibleGroup.id, update, success, executiveAdministrator)} />
+                ) : null}
+              </GroupDetail>
+            ) : (
+              <div className="page-heading"><h1>Grupo indisponível</h1><p>Usa um código de convite ou escolhe um grupo público.</p>
+                <a className="button button--soft" href="#/discover">Descobrir grupos</a>
+              </div>
+            ))}
+          </ErrorBoundary>
         </main>
       </div>
       {dialog === 'create' && route.page !== 'join' && <CreateGroupDialog client={account?.client} canInvitePresident={!!account} onClose={() => setDialog(null)} onSubmit={submitGroup} />}
