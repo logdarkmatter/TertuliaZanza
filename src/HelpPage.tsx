@@ -91,6 +91,10 @@ const faq = [
         answer: 'Abre o sino no topo da aplicação. Os avisos levam-te ao evento, pedido de entrada, comunicado, proposta ou votação a que dizem respeito. Podes marcar os avisos como lidos no próprio sino. Com o envio de e-mail configurado, os comunicados oficiais, os lembretes de eventos e o resultado do Zanza de Ouro também chegam aos e-mails confirmados.',
       },
       {
+        title: 'Como levo um evento para o meu calendário?',
+        answer: 'Abre o evento e usa «Exportar .ics» para descarregar o ficheiro ou «Google Calendar» para o abrir diretamente. Numa série, «Exportar série» inclui as ocorrências futuras que ainda não foram canceladas. Também podes partilhar o link do evento ou mostrar o código QR do convite do grupo.',
+      },
+      {
         title: 'A Agenda principal mostra o quê?',
         answer: 'A Agenda no menu principal reúne os eventos de todos os teus grupos, com filtros Próximos e Passados. Cada grupo tem também a sua própria Agenda, com os eventos e votações desse grupo.',
       },

@@ -8,6 +8,14 @@ export function parseTheme(value: unknown): Theme | undefined {
   return value === 'light' || value === 'dark' ? value : undefined;
 }
 
+export function getSystemTheme(): Theme {
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
 function readTheme(key: string) {
   try { return parseTheme(window.localStorage.getItem(key)); } catch { return undefined; }
 }
@@ -30,10 +38,11 @@ export function useAccountTheme({
   const key = accountKey ?? browserThemeKey;
   const [local, setLocal] = useState<{ key: string; theme?: Theme }>(() => ({ key, theme: readTheme(key) }));
   const [pending, setPending] = useState<{ key: string; theme: Theme }>();
+  const [systemTheme, setSystemTheme] = useState<Theme>(getSystemTheme);
   const savedTheme = readTheme(key) ?? (local.key === key ? local.theme : undefined);
   const fallback = useLegacyDemoTheme ? readTheme(browserThemeKey) : undefined;
   const pendingTheme = pending?.key === key ? pending.theme : undefined;
-  const theme = pendingTheme ?? remoteTheme ?? savedTheme ?? fallback ?? 'light';
+  const theme = pendingTheme ?? remoteTheme ?? savedTheme ?? fallback ?? systemTheme;
 
   useEffect(() => {
     function sync(event: StorageEvent) {
@@ -45,12 +54,25 @@ export function useAccountTheme({
     return () => window.removeEventListener('storage', sync);
   }, [key]);
 
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    function sync(event: MediaQueryListEvent) {
+      setSystemTheme(event.matches ? 'dark' : 'light');
+    }
+    setSystemTheme(media.matches ? 'dark' : 'light');
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111c16' : '#f8faf5');
-    writeTheme(browserThemeKey, theme);
-    if (accountKey && !pendingTheme) writeTheme(accountKey, theme);
-  }, [accountKey, pendingTheme, theme]);
+    if (remoteTheme || savedTheme || fallback) {
+      // Keep the pre-render theme script in sync with the explicit preference.
+      writeTheme(browserThemeKey, theme);
+      if (accountKey) writeTheme(accountKey, theme);
+    }
+  }, [accountKey, fallback, remoteTheme, savedTheme, theme]);
 
   async function toggleTheme() {
     if (pendingTheme) return;
@@ -66,6 +88,7 @@ export function useAccountTheme({
         setPending(undefined);
       }
     }
+    writeTheme(browserThemeKey, next);
     writeTheme(key, next);
     setLocal({ key, theme: next });
   }

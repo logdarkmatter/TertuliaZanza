@@ -164,7 +164,7 @@ export function AccountAccess({ onBack, helpHref = '#/help', ...props }: Account
       <div className={`account-access__layout${props.mode === 'register' ? ' account-access__layout--register' : ''}`}>
         <AccessForm key={props.mode} {...props} />
         <div className="account-access__photo" aria-hidden="true">
-          <img src="/images/hero-friends.webp" alt="" />
+          <img src="/images/hero-friends.webp" alt="" fetchPriority="high" decoding="async" />
         </div>
       </div>
     </main>

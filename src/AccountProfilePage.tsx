@@ -253,7 +253,7 @@ export function AccountProfilePage({ section, profile, groups, hasPassword, isDe
               {groups.map((group) => (
                 <li key={group.id}>
                   <a href={`#/groups/${encodeURIComponent(group.id)}`}>
-                    <img src={getCover(group)} alt="" loading="lazy" />
+                    <img src={getCover(group)} alt="" loading="lazy" decoding="async" />
                     <span>{group.name}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </a>

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, UsersRound, Vote } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, CalendarPlus, CalendarRange, ChevronDown, Clock, Link, MapPin, MessageCircle, Plus, Share2, UsersRound, Vote } from 'lucide-react';
 import { FieldError, FieldLabel } from './AccountFields';
 import { AgendaPollsPanel } from './AgendaPollsPanel';
 import { GossipPanel } from './GossipPanel';
@@ -14,6 +14,7 @@ import type { EventFrequency, EventInput, EventPost, EventRecurrence, EventRespo
 import { canManageGroupOperations, isGroupMember } from './domain';
 import type { Group, GroupFeatureProps, Person } from './domain';
 import { useFormValidation } from './formValidation';
+import { downloadCalendar, getCalendarFileName, getGoogleCalendarUrl } from './ics';
 import { getShareUrl } from './share';
 import type { HostedCalendarActions } from './sharedCalendars';
 import { useSharedSocial } from './sharedSocial';
@@ -376,30 +377,92 @@ function EventDiscussion({ group, actor, onUpdate, event, expanded, social }: Gr
   );
 }
 
-function EventShare({ href }: { href: string }) {
-  const [copyState, setCopyState] = useState<'copied' | 'manual'>();
+type EventShareState = 'shared' | 'copied' | 'manual' | 'exported' | 'series-exported';
+
+function EventShare({ group, event, series, href }: { group: Group; event: GroupEvent; series?: EventSeries; href: string }) {
+  const [state, setState] = useState<EventShareState>();
+  const [seriesCount, setSeriesCount] = useState(0);
   const url = getShareUrl(href);
+  const calendarName = `Tertúlia Zanza · ${group.name}`;
+  const when = `${formatEventDate(event.date)}${event.time ? ` às ${event.time}` : ''}`;
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
-      setCopyState('copied');
+      setState('copied');
     } catch {
-      setCopyState('manual');
+      setState('manual');
     }
+  }
+
+  async function share() {
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${event.title} · ${group.name}`,
+          text: `${when}${event.location ? ` · ${event.location}` : ''}`,
+          url,
+        });
+        setState('shared');
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    await copy();
+  }
+
+  function exportSingle() {
+    downloadCalendar([{ ...event, url }], getCalendarFileName(event.title), { calendarName });
+    setState('exported');
+  }
+
+  function exportSeries() {
+    if (!series) return;
+    const occurrences = getEventSeriesOccurrences(group, series.id)
+      .filter((occurrence) => !occurrence.cancelled && occurrence.date >= event.date);
+    if (occurrences.length === 0) return;
+    downloadCalendar(occurrences.map((occurrence) => ({
+      ...occurrence,
+      url: getShareUrl(getGroupEventHref(group.id, occurrence.id)),
+    })), getCalendarFileName(event.title, true), { calendarName });
+    setSeriesCount(occurrences.length);
+    setState('series-exported');
   }
 
   return (
     <div className="activity-event-share">
       <div className="activity-actions">
-        <button type="button" className="button button--quiet" onClick={copy}>
+        <button type="button" className="button button--quiet" onClick={() => void share()}>
+          <Share2 size={16} aria-hidden="true" /> Partilhar
+        </button>
+        <button type="button" className="button button--quiet" onClick={() => void copy()}>
           <Link size={16} aria-hidden="true" /> Copiar link
         </button>
-        {copyState === 'copied' && <span className="activity-event-share__status" role="status">Link copiado.</span>}
+        {!event.cancelled && (
+          <button type="button" className="button button--quiet" onClick={exportSingle}>
+            <CalendarPlus size={16} aria-hidden="true" /> Exportar .ics
+          </button>
+        )}
+        {!event.cancelled && !series && (
+          <a className="button button--quiet" href={getGoogleCalendarUrl({ ...event, url }, group.name)}
+            target="_blank" rel="noreferrer">Google Calendar</a>
+        )}
+        {series && (
+          <button type="button" className="button button--quiet" onClick={exportSeries}>
+            <CalendarRange size={16} aria-hidden="true" /> Exportar série
+          </button>
+        )}
       </div>
-      {copyState === 'manual' && (
+      {state === 'shared' && <span className="activity-event-share__status" role="status">Evento partilhado.</span>}
+      {state === 'copied' && <span className="activity-event-share__status" role="status">Link copiado.</span>}
+      {state === 'exported' && <span className="activity-event-share__status" role="status">Ficheiro .ics gerado.</span>}
+      {state === 'series-exported' && <span className="activity-event-share__status" role="status">
+        Série exportada com {seriesCount} {seriesCount === 1 ? 'ocorrência' : 'ocorrências'}.
+      </span>}
+      {state === 'manual' && (
         <label className="activity-event-form activity-event-share__fallback">Link do evento
-          <input value={url} readOnly autoFocus onFocus={(event) => event.currentTarget.select()} />
+          <input value={url} readOnly autoFocus onFocus={(input) => input.currentTarget.select()} />
         </label>
       )}
     </div>
@@ -782,7 +845,7 @@ function AgendaPanel({ group, actor, onUpdate, eventId, noticeId, agendaView, cl
                     {!event.cancelled && <EventAttendance group={group} actorId={actor.id} event={event}
                       shared={sharedIds.has(event.id)} pending={pending} onRespond={(response) => saveResponse(event.id, response)} />}
                     <div className="activity-event__controls">
-                      <EventShare href={getGroupEventHref(group.id, event.id)} />
+                      <EventShare group={group} event={event} series={series} href={getGroupEventHref(group.id, event.id)} />
                       {canEdit && !event.cancelled && (
                         confirmId === event.id ? (
                           <div className="activity-card activity-event-form__cancellation">

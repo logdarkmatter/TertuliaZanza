@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { ArrowRight, CalendarDays, Clock3, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Maximize2, Music2, Pencil, UserRoundPlus, Users, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, Copy, Flag, Globe2, ImageIcon, Landmark, Link2, LockKeyhole, LogOut, MapPin, Maximize2, Music2, Pencil, QrCode, Share2, UserRoundPlus, Users, X } from 'lucide-react';
 import { getGroupEventHref, getGroupEvents, getLisbonDate } from './activity';
 import { canManageGroupOperations, formatModel, getCover, getGroupLeaderId, governance, groupDescriptionLimit, type Group, type GroupFeatureProps, type Person } from './domain';
 import { CloseGroupDialog, GroupConfirmationDialog } from './GroupDialogs';
 import { GroupAnthem } from './GroupAnthem';
 import { IdentityMediaFields, useIdentityMedia, type GroupIdentity } from './IdentityMediaFields';
+import { getShareUrl } from './share';
 import type { AccountClient } from './supabase';
 import { PersonAvatar } from './ProfileAvatar';
 import { FormattedRuleText, RuleTextEditor } from './RuleTextEditor';
@@ -259,8 +260,76 @@ type GroupInviteCardProps = {
 
 export function GroupInviteCard({ group, onCopy, onCopyInviteLink, inviteLinkFallback }: GroupInviteCardProps) {
   const headingId = useId();
-  const inviteCode = group.code;
+  const inviteCode = group.code ?? '';
+  const inviteUrl = inviteCode ? getShareUrl(`/join?${new URLSearchParams({ code: inviteCode })}`) : '';
+  const [showQr, setShowQr] = useState(false);
+  const [qrCode, setQrCode] = useState<string>();
+  const [qrError, setQrError] = useState(false);
+  const [shareStatus, setShareStatus] = useState('');
+
+  useEffect(() => {
+    setShowQr(false);
+    setQrCode(undefined);
+    setQrError(false);
+    setShareStatus('');
+  }, [inviteUrl]);
+
+  useEffect(() => {
+    if (!showQr || qrCode !== undefined || !inviteUrl) return;
+    let active = true;
+    setQrError(false);
+    void import('qrcode').then((QRCode) => QRCode.toDataURL(inviteUrl, {
+      width: 240,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#203b2a', light: '#ffffff' },
+    })).then((value) => {
+      if (active) setQrCode(value);
+    }).catch(() => {
+      if (active) {
+        setQrCode('');
+        setQrError(true);
+      }
+    });
+    return () => { active = false; };
+  }, [inviteUrl, qrCode, showQr]);
+
   if (!inviteCode) return null;
+
+  async function shareInvite() {
+    setShareStatus('');
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Convite para ${group.name}`,
+          text: `Entra no grupo «${group.name}» na Tertúlia Zanza com o código ${inviteCode}.`,
+          url: inviteUrl,
+        });
+        setShareStatus('Convite partilhado.');
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    if (onCopyInviteLink) {
+      onCopyInviteLink(inviteCode);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setShareStatus('Link de convite copiado.');
+    } catch {
+      setShareStatus('Não foi possível copiar o link automaticamente.');
+    }
+  }
+
+  function toggleQr() {
+    if (showQr) {
+      setQrCode(undefined);
+      setQrError(false);
+    }
+    setShowQr(!showQr);
+  }
 
   return (
     <section className={`group-detail__invite${inviteLinkFallback ? ' group-detail__invite--with-fallback' : ''}`} aria-labelledby={headingId}>
@@ -283,7 +352,23 @@ export function GroupInviteCard({ group, onCopy, onCopyInviteLink, inviteLinkFal
             <Link2 size={17} aria-hidden="true" /> Copiar link de convite
           </button>
         )}
+        <button className="group-detail__copy" type="button" onClick={() => void shareInvite()}>
+          <Share2 size={17} aria-hidden="true" /> Partilhar
+        </button>
+        <button className="group-detail__copy" type="button" aria-expanded={showQr} onClick={toggleQr}>
+          <QrCode size={17} aria-hidden="true" /> {showQr ? 'Ocultar QR' : 'Código QR'}
+        </button>
       </div>
+      {shareStatus && <p className="group-detail__invite-status" role="status">{shareStatus}</p>}
+      {showQr && (
+        <div className="group-detail__invite-qr">
+          {qrError ? <p role="alert">Não foi possível gerar o código QR.</p>
+            : qrCode ? <>
+              <img src={qrCode} alt={`Código QR com o link de convite para ${group.name}`} width={220} height={220} />
+              <p>Aponta a câmara ao código para aderir ao grupo.</p>
+            </> : <p role="status">A gerar código QR…</p>}
+        </div>
+      )}
       {inviteLinkFallback && (
         <label className="group-detail__invite-fallback">
           Link de convite
@@ -329,7 +414,7 @@ function GroupCover({ group, compact }: { group: Group; compact: boolean }) {
   return (
     <>
       <header className={`group-detail__cover${compact ? ' group-detail__cover--compact' : ''}`}>
-        <img src={cover} alt="" />
+        <img src={cover} alt="" fetchPriority="high" decoding="async" />
         <div className="group-detail__cover-content">
           <span className="group-detail__visibility">
             <VisibilityIcon size={16} aria-hidden="true" />{privateGroup ? 'Privado' : 'Público'}
@@ -353,7 +438,7 @@ function GroupCover({ group, compact }: { group: Group; compact: boolean }) {
             <X size={22} aria-hidden="true" />
           </button>
         </div>
-        <img className="group-cover-viewer__image" src={cover} alt={`Foto de capa de ${group.name}`} loading="lazy" />
+        <img className="group-cover-viewer__image" src={cover} alt={`Foto de capa de ${group.name}`} loading="lazy" decoding="async" />
       </dialog>
     </>
   );

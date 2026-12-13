@@ -239,7 +239,7 @@ function Sidebar({ groups, route, open, onCreate, onClose, actor, people, onProf
             <a key={group.id} href={groupLink(group)} onClick={onClose}
               aria-current={route.page === 'group' && route.id === group.id ? 'page' : undefined}>
               <span className={`group-tile group-tile--${group.model}`}>
-                <img src={getCover(group)} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />
+                <img src={getCover(group)} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
               </span>
               <span>{group.name}</span>
             </a>
@@ -276,7 +276,7 @@ function GroupCard({ group, onJoin }: { group: Group; onJoin?: () => void }) {
   return (
     <article className="group-card">
       <div className={`group-card__cover group-card__cover--${group.model}`}>
-        <img src={getCover(group)} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />
+        <img src={getCover(group)} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
         <span className="visibility-tag"><VisibilityIcon size={13} />{isPrivate ? 'Privado' : 'Público'}</span>
       </div>
       <div className="group-card__content">
@@ -570,9 +570,11 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   const [toast, setToast] = useState<{ text: string; error?: boolean }>();
   const [inviteFallback, setInviteFallback] = useState<{ code: string; url: string }>();
   const nextGroupId = useRef<string | null>(null);
+  const focusAfterNavigation = useRef(false);
 
   useEffect(() => {
     function onNavigate() {
+      focusAfterNavigation.current = true;
       setRoute(readRoute());
       setSidebarOpen(false);
       window.scrollTo(0, 0);
@@ -580,6 +582,13 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     window.addEventListener('hashchange', onNavigate);
     return () => window.removeEventListener('hashchange', onNavigate);
   }, []);
+
+  useEffect(() => {
+    if (!focusAfterNavigation.current) return;
+    focusAfterNavigation.current = false;
+    if (document.querySelector('dialog[open]')) return;
+    document.getElementById('content')?.focus({ preventScroll: true });
+  }, [route]);
 
   useEffect(() => {
     function syncStorage(event: StorageEvent) {

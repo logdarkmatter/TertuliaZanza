@@ -236,6 +236,7 @@ body:has(.group-cover-viewer[open]) { overflow: hidden; }
 
 .group-detail__invite {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: .85rem 1.5rem;
@@ -293,6 +294,29 @@ body:has(.group-cover-viewer[open]) { overflow: hidden; }
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+.group-detail__invite-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: #56523b;
+  font-size: .85rem;
+  font-weight: 650;
+}
+
+.group-detail__invite-qr {
+  display: grid;
+  flex-basis: 100%;
+  justify-items: center;
+  gap: .55rem;
+  padding: .85rem;
+  border: 1px solid #eaddaf;
+  border-radius: .8rem;
+  background: #fff;
+  color: #34483a;
+}
+
+.group-detail__invite-qr img { width: 220px; height: 220px; max-width: 100%; }
+.group-detail__invite-qr p { margin: 0; font-size: .84rem; text-align: center; }
 
 .group-detail__grid {
   display: grid;
@@ -498,7 +522,8 @@ body:has(.group-cover-viewer[open]) { overflow: hidden; }
 :root[data-theme='dark'] .group-detail__join:hover { background: var(--primary-hover, #b8efbd); }
 
 :root[data-theme='dark'] .group-detail__invite { background: #30291c; border-color: #675535; }
-:root[data-theme='dark'] .group-detail__invite-label p { color: #e6d4aa; }
+:root[data-theme='dark'] .group-detail__invite-label p,
+:root[data-theme='dark'] .group-detail__invite-status { color: #e6d4aa; }
 :root[data-theme='dark'] .group-detail__invite code { color: #ffe4a0; }
 :root[data-theme='dark'] .group-detail__invite .group-detail__section-icon { background: #4a3b20; color: #ffe4a0; }
 :root[data-theme='dark'] .group-detail__copy { background: #352c1c; border-color: #78653b; color: #ffe4a0; }
