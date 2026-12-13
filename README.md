@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check the project and generate the production build in `dist/`.
+Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check the project and generate the production build in `dist/`. Run `npm test` to execute the unit tests once, or `npm run test:watch` while working.
 
 ## Connect Supabase
 
