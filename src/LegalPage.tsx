@@ -16,83 +16,93 @@ const privacy: Section[] = [
     ],
   },
   {
+    title: 'Idade mínima',
+    paragraphs: [
+      'A Tertúlia Zanza destina-se apenas a utilizadores com idade igual ou superior a TBD. A data de nascimento é recolhida no registo e não recolhemos intencionalmente dados de menores abaixo dessa idade.',
+    ],
+  },
+  {
     title: 'Que dados recolhemos',
     items: [
-      'Dados de conta: nome, e-mail, palavra-passe, data de nascimento, género, nacionalidade, biografia, iniciais e fotografia de perfil.',
+      'Dados de conta (obrigatórios): nome, e-mail, palavra-passe, data de nascimento, género e nacionalidade.',
+      'Dados de perfil (opcionais): iniciais personalizadas, biografia e fotografia de perfil — só são guardados se decidires preenchê-los.',
       'Dados de utilização: grupos a que pertences, cargos, pedidos de entrada, eventos, respostas, votações, publicações, gossip, comunicações e notificações.',
-      'Dados técnicos: sessão, tema claro ou escuro, avisos já lidos e outras preferências guardadas no teu navegador.',
+      'Dados técnicos e de rede: sessão, tema claro ou escuro, avisos já lidos e preferências guardadas no teu navegador, bem como registos técnicos padrão de servidor (como endereço IP e tipo de navegador) gerados pelos nossos fornecedores de alojamento para garantir a segurança e o funcionamento do serviço.',
       'Dados de contacto: e-mails operacionais enviados pela plataforma, como confirmações, lembretes e comunicados.',
     ],
   },
   {
     title: 'Para que usamos os dados e com que fundamento',
     items: [
-      'Prestar o serviço: criar a conta, gerir grupos, eventos, votações e publicações. Fundamento: execução do contrato.',
-      'Garantir segurança, prevenir abuso e moderar conteúdo. Fundamento: interesse legítimo na segurança da plataforma e dos membros.',
-      'Enviar comunicações operacionais e lembretes que pediste. Fundamento: execução do contrato ou consentimento, quando aplicável.',
-      'Cumprir obrigações legais e responder a pedidos de autoridades. Fundamento: obrigação legal.',
+      'Prestar o serviço: criar e gerir a conta, verificar a idade mínima e gerir grupos, eventos, votações e publicações. Fundamento: execução do contrato.',
+      'Garantir segurança e moderação: prevenir abuso, proteger a infraestrutura e moderar conteúdo. Fundamento: interesse legítimo na segurança da plataforma e dos membros.',
+      'Enviar comunicações operacionais: enviar confirmações e lembretes que pediste ou ativaste. Fundamento: execução do contrato ou consentimento, quando aplicável.',
+      'Cumprir obrigações legais: responder a pedidos válidos de autoridades competentes. Fundamento: obrigação legal.',
     ],
   },
   {
     title: 'Gossip anónimo',
     paragraphs: [
-      'O Gossip é publicado sem associação ao autor. A base de dados não guarda quem escreveu cada publicação; guarda apenas um registo diário que impede mais de uma publicação por membro e por grupo.',
-      'A administração da plataforma pode ocultar publicações e registar a data e o moderador responsável. Não consegue ver a identidade do autor. Como não existe essa ligação, a eliminação da conta não consegue apagar automaticamente publicações anónimas; se uma publicação te identificar, pede à moderação para a remover.',
+      'O Gossip é publicado sem qualquer associação ao autor. A base de dados não guarda quem escreveu cada publicação; guarda apenas um registo técnico diário que impede mais de uma publicação por membro e por grupo no mesmo dia. Este registo é renovado à meia-noite de Lisboa e não é associado ao conteúdo publicado.',
+      'Os registos técnicos de servidor (como endereços IP) não são cruzados nem utilizados para identificar autores de publicações no Gossip.',
+      'A administração da plataforma pode ocultar publicações e registar a data e o moderador responsável, mas não consegue ver a identidade do autor. Como não existe essa ligação, a eliminação da conta não apaga automaticamente publicações anónimas anteriores; se alguma publicação te identificar ou violar as regras, pede à moderação para a remover.',
     ],
   },
   {
     title: 'Com quem partilhamos',
     items: [
       'Supabase: alojamento da base de dados, autenticação e ficheiros.',
-      'Vercel: alojamento da aplicação web.',
-      'Fornecedor de e-mail: envio de confirmações, lembretes e comunicados.',
-      'Não vendemos dados pessoais nem os usamos para publicidade comportamental.',
+      'Vercel: alojamento e distribuição da aplicação web.',
+      'Gmail (Google): envio de confirmações, lembretes e comunicados.',
+      'Não vendemos dados pessoais, não partilhamos dados com redes de publicidade nem fazemos publicidade comportamental.',
     ],
   },
   {
     title: 'Transferências internacionais',
     paragraphs: [
-      'Alguns fornecedores podem tratar dados fora do Espaço Económico Europeu. Quando isso acontece, usamos mecanismos de transferência reconhecidos pelo RGPD, como cláusulas contratuais-tipo.',
+      'Alguns fornecedores podem tratar dados fora do Espaço Económico Europeu. Quando isso acontece, garantimos o uso de mecanismos de transferência reconhecidos pelo RGPD, como decisões de adequação ou cláusulas contratuais-tipo.',
     ],
   },
   {
     title: 'Durante quanto tempo guardamos',
     items: [
-      'Os dados da conta são mantidos enquanto a conta existir.',
-      'Quando eliminas a conta, os dados pessoais são anonimizados e o acesso é bloqueado. O histórico dos grupos mantém as participações como «Membro eliminado».',
-      'Os registos operacionais e de entrega de e-mails são eliminados ou deixam de estar associados a ti.',
-      'As votações e resultados agregados podem manter-se para preservar o histórico dos grupos, sem o teu nome.',
+      'Dados da conta: mantidos enquanto a conta estiver ativa.',
+      'Após eliminação da conta: os teus dados pessoais são anonimizados e o acesso é bloqueado de imediato. O histórico dos grupos mantém as participações anteriores identificadas apenas como «Membro eliminado».',
+      'Cópias de segurança (backups): cópias técnicas encriptadas de segurança são substituídas e eliminadas definitivamente no prazo máximo de TBD.',
+      'Registos operacionais: os registos de entrega de e-mails e registos técnicos de servidor são eliminados ou deixam de estar associados a ti ao fim de TBD.',
+      'Registo diário do Gossip: mantido apenas para o controlo do limite diário, sem associação ao conteúdo publicado, e eliminado quando a conta é eliminada.',
+      'Votações: os resultados agregados podem manter-se para preservar o histórico dos grupos, sem associação ao teu nome.',
     ],
   },
   {
     title: 'Os teus direitos',
     paragraphs: [
-      'Podes pedir acesso, retificação, apagamento, limitação, oposição ou portabilidade dos teus dados, e retirar consentimentos que tenhas dado. Responde-se no prazo legal.',
-      'Se considerares que os teus dados não estão a ser tratados corretamente, podes apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD).',
+      'Podes pedir acesso, retificação, apagamento, limitação, oposição ou portabilidade dos teus dados, bem como retirar consentimentos que tenhas dado. Respondemos a todos os pedidos no prazo máximo de 1 mês.',
+      'Se considerares que os teus dados não estão a ser tratados em conformidade com a lei, tens o direito de apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD).',
     ],
   },
   {
     title: 'Eliminar a conta',
     paragraphs: [
-      'Podes eliminar a conta em O meu perfil → Segurança. Se fores presidente, rei, regente ou presidente interino em funções, tens primeiro de passar o cargo a outro membro. A eliminação é permanente e remove o teu acesso à plataforma.',
+      'Podes eliminar a tua conta a qualquer momento em O meu perfil → Segurança. Se fores presidente, rei, regente ou presidente interino em funções, tens primeiro de passar o cargo a outro membro do grupo. A eliminação é permanente e remove de imediato o teu acesso à plataforma.',
     ],
   },
   {
     title: 'Cookies e armazenamento local',
     paragraphs: [
-      'Não usamos cookies de publicidade. A aplicação guarda no navegador a sessão, o tema, os avisos lidos e preferências semelhantes. Podes limpar estes dados nas definições do navegador, mas algumas funcionalidades podem deixar de funcionar como esperado.',
+      'Não usamos cookies de publicidade, rastreamento ou análise de terceiros. A aplicação utiliza apenas armazenamento local estritamente necessário no teu navegador para manter a sessão iniciada, guardar o tema (claro ou escuro), registar avisos já lidos e outras preferências de funcionamento. Podes limpar estes dados nas definições do navegador, mas algumas funcionalidades podem deixar de funcionar como esperado.',
     ],
   },
   {
     title: 'Segurança',
     paragraphs: [
-      'As palavras-passe são geridas pelo serviço de autenticação do Supabase. O acesso aos dados dos grupos é limitado por regras de segurança na base de dados. Nenhum sistema é completamente infalível; se detetares um problema, contacta-nos.',
+      'As palavras-passe são protegidas por hash e geridas pelo serviço de autenticação do Supabase. O acesso aos dados de cada grupo é restrito por regras de segurança na base de dados. Nenhum sistema é completamente infalível; se detetares alguma vulnerabilidade ou problema de segurança, contacta-nos de imediato.',
     ],
   },
   {
     title: 'Alterações a esta política',
     paragraphs: [
-      'Podemos atualizar esta política para refletir alterações no serviço ou na lei. A data no topo indica a versão em vigor. Alterações importantes serão comunicadas na aplicação.',
+      'Podemos atualizar esta política para refletir melhorias no serviço ou alterações legais. A data no topo indica a versão em vigor. Alterações relevantes serão comunicadas diretamente na aplicação.',
     ],
   },
   {
