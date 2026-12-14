@@ -1,5 +1,6 @@
 import { CalendarDays, ChevronDown, Compass, Landmark } from 'lucide-react';
 import { Brand } from './Brand';
+import { LegalLinks } from './LegalPage';
 import './help.css';
 
 const firstSteps = [
@@ -27,6 +28,10 @@ const faq = [
       {
         title: 'Onde mudo os dados da conta, a foto ou a palavra-passe?',
         answer: 'Vai a O meu perfil para atualizar os teus dados, carregar uma foto, personalizar as iniciais, alterar o e-mail ou mudar a palavra-passe. A alteração de e-mail só fica ativa depois de confirmares o link enviado para o novo endereço. Se esqueceste a palavra-passe, usa Esqueci-me da palavra-passe no ecrã de entrada para veres a opção de recuperação.',
+      },
+      {
+        title: 'Como elimino a minha conta?',
+        answer: 'Vai a O meu perfil → Segurança → Eliminar conta e escreve ELIMINAR para confirmares. Saís de todos os grupos e os teus dados pessoais são anonimizados; o histórico dos grupos mantém as participações como «Membro eliminado». Se fores presidente, rei, regente ou presidente interino em funções, passa primeiro o cargo a outro membro. A ação é permanente.',
       },
     ],
   },
@@ -141,6 +146,7 @@ export function HelpPage({ signedIn = true }: { signedIn?: boolean }) {
         {signedIn && <div className="help-page__actions">
           <a className="button button--primary" href="#/">Os meus grupos</a>
           <a className="button button--quiet" href="#/discover">Descobrir grupos</a>
+          <LegalLinks />
         </div>}
       </section>
 
@@ -172,6 +178,7 @@ export function PublicHelpPage({ loginHref = '#/login', registerHref = '#/regist
         <nav className="help-page__actions" aria-label="Conta">
           <a className="button button--quiet" href={loginHref}>Entrar</a>
           <a className="button button--primary" href={registerHref}>Criar conta</a>
+          <LegalLinks />
         </nav>
       </header>
       <main><HelpPage signedIn={false} /></main>

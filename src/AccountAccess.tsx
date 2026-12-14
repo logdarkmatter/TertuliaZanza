@@ -5,6 +5,7 @@ import { BioField, BirthDateField, FieldError, FieldLabel, GenderField, National
 import type { AccountRegistrationInput } from './accounts';
 import { getEmailError, getNewPasswordError, getPasswordConfirmationError, getProfileInputErrors, useAccountValidation } from './accountValidation';
 import { Brand } from './Brand';
+import { LegalLinks } from './LegalPage';
 import './account.css';
 
 type AccountAccessProps = {
@@ -107,7 +108,7 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword
             <div className="account-form__field">
               <FieldLabel htmlFor={emailId} required>E-mail</FieldLabel>
               <input id={emailId} type="email" name="email" autoComplete={isRegister ? 'email' : 'username'} value={fields.email}
-                required onBlur={emailField.onBlur} aria-invalid={emailField.error ? true : undefined}
+                autoFocus data-page-focus required onBlur={emailField.onBlur} aria-invalid={emailField.error ? true : undefined}
                 aria-describedby={emailDescription || undefined} onChange={(event) => updateField('email', event.target.value)} />
               <FieldError id={`${emailId}-error`} error={emailField.error} />
             </div>
@@ -158,6 +159,7 @@ export function AccountAccess({ onBack, helpHref = '#/help', ...props }: Account
         </div>
         <div className="account-access__links">
           <a className="button button--quiet" href={helpHref}>Ajuda e FAQ</a>
+          <LegalLinks />
           {onBack && <button type="button" className="button button--quiet" onClick={onBack}>Voltar à aplicação</button>}
         </div>
       </header>

@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { Archive, ArchiveRestore, Eye, EyeOff, MessagesSquare, Users } from 'lucide-react';
 import { getModerationPosts, moderateGossip } from './activity';
+import { useAdminGossip } from './adminGossip';
 import { formatModel, isGroupMember } from './domain';
 import type { Group, Person } from './domain';
 import { PersonAvatar } from './ProfileAvatar';
+import type { AccountClient } from './supabase';
 import './admin.css';
 
 type AdminPanelProps = {
   groups: Group[];
   people: Person[];
   actor: Person;
+  client?: AccountClient;
   isHosted?: boolean;
   onUpdate: (groupId: string, update: (group: Group) => Group, success?: string) => string | undefined;
   onSetArchived?: (group: Group, archived: boolean) => Promise<string | undefined>;
@@ -23,15 +26,16 @@ const sections = [
   { id: 'moderation', label: 'Moderação' },
 ] as const;
 
-export function AdminPanel({ groups, people, actor, isHosted, onUpdate, onSetArchived }: AdminPanelProps) {
+export function AdminPanel({ groups, people, actor, client, isHosted, onUpdate, onSetArchived }: AdminPanelProps) {
   const [section, setSection] = useState<AdminSection>('groups');
   const [groupFilter, setGroupFilter] = useState('');
   const [error, setError] = useState<string>();
   const [pendingGroupId, setPendingGroupId] = useState<string>();
-  const availableSections = isHosted ? sections.filter(({ id }) => id !== 'moderation') : sections;
+  const hostedGossip = useAdminGossip(isHosted ? client : undefined);
   const filteredGroups = groupFilter ? groups.filter((group) => group.id === groupFilter) : groups;
   const posts = (isHosted ? [] : filteredGroups.flatMap((group) => getModerationPosts(group).map((post) => ({ group, post }))))
     .sort((first, second) => second.post.publishedAt.localeCompare(first.post.publishedAt));
+  const hostedPosts = (hostedGossip.posts ?? []).filter((post) => !groupFilter || post.groupId === groupFilter);
 
   async function setArchived(group: Group) {
     if (pendingGroupId) return;
@@ -56,10 +60,10 @@ export function AdminPanel({ groups, people, actor, isHosted, onUpdate, onSetArc
     <div className="admin-panel">
       <div className="page-heading">
         <h1>Administração</h1>
-        <p>{isHosted ? 'Gere os grupos da plataforma e consulta os perfis dos membros.' : 'Consulta grupos e perfis e modera o mural de gossip.'}</p>
+        <p>{isHosted ? 'Gere os grupos da plataforma, consulta os perfis e modera o mural de gossip.' : 'Consulta grupos e perfis e modera o mural de gossip.'}</p>
       </div>
       <div className="admin-panel__switch" role="group" aria-label="Áreas de administração">
-        {availableSections.map(({ id, label }) => (
+        {sections.map(({ id, label }) => (
           <button key={id} type="button" className={`button ${section === id ? 'button--primary' : 'button--quiet'}`}
             aria-pressed={section === id} onClick={() => { setSection(id); setError(undefined); }}>{label}</button>
         ))}
@@ -115,7 +119,7 @@ export function AdminPanel({ groups, people, actor, isHosted, onUpdate, onSetArc
           </ul>
         </section>
       )}
-      {!isHosted && section === 'moderation' && (
+      {section === 'moderation' && (
         <section className="admin-panel__section" aria-labelledby="admin-moderation-title">
           <div className="admin-panel__heading">
             <h2 id="admin-moderation-title">Publicações de gossip</h2>
@@ -126,7 +130,40 @@ export function AdminPanel({ groups, people, actor, isHosted, onUpdate, onSetArc
               </select>
             </label>
           </div>
-          {posts.length > 0 ? (
+          {isHosted ? (
+            <>
+              {hostedGossip.error && <p className="admin-panel__error" role="alert">{hostedGossip.error}</p>}
+              <p className="admin-panel__status" role="status">
+                {hostedGossip.pendingId ? 'A guardar a moderação…' : hostedGossip.posts === undefined ? 'A carregar publicações…' : undefined}
+              </p>
+              {hostedPosts.length > 0 ? (
+                <ul className="admin-panel__list">
+                  {hostedPosts.map((post) => (
+                    <li key={post.id}>
+                      <div>
+                        <h3>{post.groupName}</h3>
+                        <p className="admin-panel__post">{post.text}</p>
+                        <p>
+                          {post.hiddenAt
+                            ? `Oculto${post.moderatorName ? ` por ${post.moderatorName}` : ''} em ${new Date(post.hiddenAt).toLocaleDateString('pt-PT', { timeZone: 'Europe/Lisbon' })}`
+                            : 'Visível no mural'}
+                          {' · '}{new Date(post.publishedAt).toLocaleDateString('pt-PT', { timeZone: 'Europe/Lisbon' })}
+                        </p>
+                        {post.moderationReason && <p className="admin-panel__reason">Motivo: {post.moderationReason}</p>}
+                      </div>
+                      <button type="button" className="button button--quiet" disabled={hostedGossip.pendingId === post.id}
+                        onClick={() => void hostedGossip.setHidden(post, !post.hiddenAt)}>
+                        {post.hiddenAt ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+                        {post.hiddenAt ? 'Repor' : 'Ocultar'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : hostedGossip.posts !== undefined
+                ? <div className="empty-state"><MessagesSquare size={22} />Ainda não há publicações para moderar.</div>
+                : null}
+            </>
+          ) : posts.length > 0 ? (
             <ul className="admin-panel__list">
               {posts.map(({ group, post }) => (
                 <li key={`${group.id}:${post.id}`}>

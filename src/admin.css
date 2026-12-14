@@ -13,6 +13,7 @@
 .admin-panel__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .38rem; }
 .admin-panel__actions button:disabled { opacity: .6; cursor: wait; }
 .admin-panel__list li .admin-panel__post { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.admin-panel__list li .admin-panel__reason { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
 .admin-panel__error { margin-bottom: .85rem; color: #982c30; }
 .admin-panel__status, .admin-panel__empty { margin-bottom: .85rem; color: var(--muted); font-size: .89rem; }
 .admin-panel__status:empty { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }

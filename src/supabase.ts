@@ -18,6 +18,7 @@ import type { GroupMotionsState, MotionKind } from './GroupMotionsPanel';
 import type { ConstitutionState } from './GroupConstitutionPanel';
 import type { AgendaPollsState } from './AgendaPollsPanel';
 import type { EventPostAction, SharedSocialSection, SharedSocialState } from './sharedSocial';
+import type { AdminGossipPost } from './adminGossip';
 import { isSupabasePublicKey } from './supabaseKey';
 
 type ProfileRow = {
@@ -120,6 +121,9 @@ type Database = {
         Returns: undefined;
       };
       tz_publish_shared_gossip: { Args: GroupIdentifier & { p_text: string }; Returns: undefined };
+      tz_admin_gossip_posts: { Args: { p_group_id: string | null }; Returns: AdminGossipPost[] };
+      tz_moderate_gossip: { Args: { p_post_id: string; p_hidden: boolean; p_reason: string | null }; Returns: undefined };
+      tz_delete_account: { Args: { p_user_id: string }; Returns: undefined };
       tz_group_official_content: { Args: GroupIdentifier; Returns: OfficialContent };
       tz_official_notifications: { Args: Record<never, never>; Returns: OfficialNotification[] };
       tz_official_notifications_with_expulsions: { Args: Record<never, never>; Returns: OfficialNotification[] };
@@ -310,4 +314,23 @@ export async function changeSupabasePassword(client: AccountClient, userId: stri
   const { error } = await client.auth.updateUser({ current_password: input.currentPassword, password: input.newPassword });
   if (error) return getAuthErrorMessage(error, 'Não foi possível alterar a palavra-passe.');
   return undefined;
+}
+
+export async function deleteSupabaseAccount(client: AccountClient) {
+  const fallback = 'Não foi possível eliminar a conta. Tenta novamente.';
+  try {
+    const { data, error } = await client.functions.invoke('delete-account', { method: 'POST' });
+    if (error) {
+      const response = (error as { context?: Response }).context;
+      if (response) {
+        const body = await response.json().catch(() => undefined) as { error?: unknown } | undefined;
+        if (typeof body?.error === 'string') return body.error;
+      }
+      return error.message ? 'Não foi possível eliminar a conta. Tenta novamente.' : fallback;
+    }
+    if (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string') return data.error;
+    return undefined;
+  } catch {
+    return fallback;
+  }
 }

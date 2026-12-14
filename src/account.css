@@ -211,6 +211,16 @@
 .account-profile__groups span { flex: 1; min-width: 0; }
 .account-profile__groups svg { flex: none; }
 .account-profile__empty { display: grid; justify-items: start; gap: .55rem; font-size: .89rem; }
+.account-profile__danger {
+  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+}
+.account-profile__danger h2, .account-profile__danger h2 svg { color: var(--danger); }
+.account-profile__danger > p { color: var(--muted); font-size: .9rem; line-height: 1.5; }
+.account-profile__danger-list { display: grid; gap: .32rem; margin: .2rem 0 .4rem; padding-left: 1.15rem; color: var(--muted); font-size: .87rem; line-height: 1.45; }
+.account-profile__danger-button { justify-self: start; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
+.account-profile__danger-button:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); border-color: var(--danger); }
+.account-profile__danger a { color: var(--accent); font-weight: 680; text-decoration: underline; text-underline-offset: 2px; }
 
 @media (max-width: 685px) {
   .account-access { align-content: start; }

@@ -147,7 +147,8 @@ export function GroupMemberDirectory({ group, actor, client, noticeId }: {
         <p><Users size={15} aria-hidden="true" /> {members.length} {members.length === 1 ? 'membro' : 'membros'} · {officeholders} com cargo</p>
       </div>
       <label className="members-directory__search"><Search size={18} aria-hidden="true" />
-        <input type="search" aria-label="Pesquisar membros" placeholder="Nome ou cargo" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input type="search" aria-label="Pesquisar membros" placeholder="Nome ou cargo" autoFocus data-page-focus
+          value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
     </header>
     {officeholders > 0 && <div className="members-directory__filters" role="group" aria-label="Filtrar membros">
