@@ -432,7 +432,8 @@ function Discover({ groups, actorId, onJoin }: { groups: Group[]; actorId: strin
         <p>Encontra um grupo público a que te queiras juntar.</p>
       </div>
       <label className="search-box"><Search size={19} />
-        <input type="search" placeholder="Procurar grupos" aria-label="Procurar grupos" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input type="search" placeholder="Procurar grupos" aria-label="Procurar grupos" autoFocus data-page-focus
+          value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
       {results.length > 0 ? (
         <div className="group-grid">{results.map((group) => (
@@ -595,6 +596,7 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     if (!focusAfterNavigation.current) return;
     focusAfterNavigation.current = false;
     if (document.querySelector('dialog[open]')) return;
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-page-focus]')) return;
     document.getElementById('content')?.focus({ preventScroll: true });
   }, [route]);
 

@@ -189,7 +189,7 @@ function IdentityEditor({ group, onSave, onClose, pending, onPendingChange, clie
       <fieldset className="group-detail__identity-fields" disabled={pending} aria-busy={pending}>
         <label className="td-field">
           <span>Nome do grupo <span aria-hidden="true">*</span></span>
-          <input required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
+          <input required maxLength={64} autoFocus data-page-focus value={name} onChange={(event) => setName(event.target.value)} />
         </label>
         <div className="group-description-editor">
           <RuleTextEditor label="Descrição" rows={3} maxLength={groupDescriptionLimit} showCharacterCount value={description}

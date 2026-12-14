@@ -11,6 +11,24 @@ const profile = {
 };
 
 describe('AccountProfilePage account deletion', () => {
+  it('focuses the name field when the profile details open', () => {
+    render(
+      <AccountProfilePage
+        section="details"
+        profile={profile}
+        groups={[]}
+        hasPassword
+        onSaveAvatar={vi.fn()}
+        onSave={vi.fn()}
+        onChangePassword={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+      />,
+    );
+
+    expect(document.activeElement).toBe(screen.getByLabelText('Nome'));
+  });
+
   it('requires the confirmation word before deleting the account', async () => {
     const onDeleteAccount = vi.fn().mockResolvedValue(undefined);
     render(

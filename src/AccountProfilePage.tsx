@@ -106,7 +106,7 @@ function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 
         <fieldset className="account-form__fields" disabled={pending} aria-busy={pending}>
           <div className="account-form__field">
             <FieldLabel htmlFor={nameId} required>Nome</FieldLabel>
-            <input id={nameId} type="text" name="name" autoComplete="name" value={fields.name} required
+            <input id={nameId} type="text" name="name" autoComplete="name" autoFocus data-page-focus value={fields.name} required
               aria-invalid={nameField.error ? true : undefined} aria-describedby={nameField.error ? nameErrorId : undefined}
               onBlur={nameField.onBlur} onChange={(event) => updateField('name', event.target.value)} />
             <FieldError id={nameErrorId} error={nameField.error} />
