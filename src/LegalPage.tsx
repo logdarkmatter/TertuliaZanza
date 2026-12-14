@@ -265,6 +265,7 @@ export function PublicLegalPage({ document, loginHref = '#/login', registerHref 
         <nav className="help-page__actions" aria-label="Conta">
           <a className="button button--quiet" href={loginHref}>Entrar</a>
           <a className="button button--primary" href={registerHref}>Criar conta</a>
+          <LegalLinks />
         </nav>
       </header>
       <main><LegalPage document={document} /></main>

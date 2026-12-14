@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { LegalLinks, LegalPage } from './LegalPage';
+import { LegalLinks, LegalPage, PublicLegalPage } from './LegalPage';
 
 describe('legal pages', () => {
   it('renders the privacy policy with the provisional notice', () => {
@@ -19,6 +19,15 @@ describe('legal pages', () => {
     expect(screen.getByRole('heading', { name: 'Moderação e denúncias' })).toBeTruthy();
     expect(screen.getByText(/pelo menos TBD anos/i)).toBeTruthy();
     expect(screen.getByText(/contacto@tertuliazanza\.pt/i)).toBeTruthy();
+  });
+
+  it('shows the same legal links in the public legal navigation', () => {
+    render(<PublicLegalPage document="privacy" />);
+
+    expect(screen.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe('#/login');
+    expect(screen.getByRole('link', { name: 'Criar conta' }).getAttribute('href')).toBe('#/register');
+    expect(screen.getByRole('link', { name: 'Privacidade' }).getAttribute('href')).toBe('#/privacidade');
+    expect(screen.getByRole('link', { name: 'Termos' }).getAttribute('href')).toBe('#/termos');
   });
 
   it('links to both legal documents with the account action styling', () => {
