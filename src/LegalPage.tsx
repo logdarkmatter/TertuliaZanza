@@ -218,11 +218,13 @@ function SectionBody({ section }: { section: Section }) {
   );
 }
 
-export function LegalLinks() {
+export function LegalLinks({ current }: { current?: LegalDocument } = {}) {
   return (
     <>
-      <a className="button button--quiet" href="#/privacidade">Privacidade</a>
-      <a className="button button--quiet" href="#/termos">Termos</a>
+      <a className="button button--quiet" href="#/privacidade"
+        aria-current={current === 'privacy' ? 'page' : undefined}>Privacidade</a>
+      <a className="button button--quiet" href="#/termos"
+        aria-current={current === 'terms' ? 'page' : undefined}>Termos</a>
     </>
   );
 }
@@ -265,7 +267,7 @@ export function PublicLegalPage({ document, loginHref = '#/login', registerHref 
         <nav className="help-page__actions" aria-label="Conta">
           <a className="button button--quiet" href={loginHref}>Entrar</a>
           <a className="button button--primary" href={registerHref}>Criar conta</a>
-          <LegalLinks />
+          <LegalLinks current={document} />
         </nav>
       </header>
       <main><LegalPage document={document} /></main>

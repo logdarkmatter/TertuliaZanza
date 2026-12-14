@@ -30,6 +30,18 @@ describe('legal pages', () => {
     expect(screen.getByRole('link', { name: 'Termos' }).getAttribute('href')).toBe('#/termos');
   });
 
+  it('marks only the current legal document in the public navigation', () => {
+    const { rerender } = render(<PublicLegalPage document="privacy" />);
+
+    expect(screen.getByRole('link', { name: 'Privacidade' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Termos' }).getAttribute('aria-current')).toBeNull();
+
+    rerender(<PublicLegalPage document="terms" />);
+
+    expect(screen.getByRole('link', { name: 'Privacidade' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Termos' }).getAttribute('aria-current')).toBe('page');
+  });
+
   it('links to both legal documents with the account action styling', () => {
     render(<LegalLinks />);
 
