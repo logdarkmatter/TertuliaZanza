@@ -26,7 +26,7 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: corsHeaders });
 
   const projectUrl = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY');
   const publicKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY');
   if (!projectUrl || !serviceKey || !publicKey) {
     return json({ error: 'A eliminação de conta ainda não está configurada.' }, 503);
