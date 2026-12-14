@@ -12,6 +12,15 @@ describe('legal pages', () => {
     expect(screen.getByRole('link', { name: /voltar à ajuda/i }).getAttribute('href')).toBe('#/help');
   });
 
+  it('renders the reviewed terms with the minimum age placeholder', () => {
+    render(<LegalPage document="terms" />);
+
+    expect(screen.getByRole('heading', { name: 'Termos de Utilização' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Moderação e denúncias' })).toBeTruthy();
+    expect(screen.getByText(/pelo menos TBD anos/i)).toBeTruthy();
+    expect(screen.getByText(/contacto@tertuliazanza\.pt/i)).toBeTruthy();
+  });
+
   it('links to both legal documents with the account action styling', () => {
     render(<LegalLinks />);
 

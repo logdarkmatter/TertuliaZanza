@@ -122,70 +122,73 @@ const terms: Section[] = [
     ],
   },
   {
-    title: 'A tua conta',
+    title: 'A tua conta e idade mínima',
     items: [
-      'Fornece dados verdadeiros e mantém o e-mail atualizado.',
-      'Mantém a palavra-passe segura e não partilhes o acesso à conta.',
-      'Não cries contas para outras pessoas nem te faças passar por alguém.',
-      'Se fores menor, usa a plataforma apenas com autorização de quem exerce as responsabilidades parentais.',
+      'Tens de ter pelo menos TBD anos para criar conta. Se tiveres menos de 18 anos, deves usar a plataforma apenas com autorização de quem exerce as responsabilidades parentais.',
+      'Fornece dados verdadeiros (incluindo a data de nascimento) e mantém o teu e-mail atualizado.',
+      'Mantém a palavra-passe segura e não partilhes o acesso à tua conta com outras pessoas.',
+      'Não cries contas em nome de terceiros sem autorização nem te faças passar por outra pessoa.',
     ],
   },
   {
     title: 'Grupos e decisões',
     paragraphs: [
-      'Cada grupo define as suas regras, cargos e decisões. A plataforma fornece as ferramentas, mas não participa nas decisões internas dos grupos nem garante que os resultados correspondam ao que foi combinado fora da aplicação.',
+      'Cada grupo define as suas próprias regras internas, cargos e decisões. A Tertúlia Zanza fornece apenas as ferramentas técnicas de organização, não participa nas decisões internas dos grupos nem garante que os resultados das votações ou eventos correspondam ao que os membros combinam fora da aplicação.',
     ],
   },
   {
     title: 'Conteúdo e conduta',
     items: [
-      'És responsável pelo conteúdo que publicas e pelas consequências de o partilhar.',
-      'Não publiques conteúdo ilegal, ameaçador, discriminatório, de assédio, spam ou que viole direitos de terceiros.',
-      'O Gossip é anónimo para os membros, mas continua sujeito a estas regras e a moderação.',
+      'És o único responsável pelo conteúdo que publicas e pelas consequências de o partilhar.',
+      'Não publiques conteúdo ilegal, difamatório, ameaçador, discriminatório, de assédio, spam, dados privados de terceiros sem consentimento ou qualquer material que viole direitos de autor ou outros direitos de terceiros.',
+      'O Gossip é anónimo para os membros e para a administração, mas continua integralmente sujeito a estas regras.',
       'Mantém o respeito: os grupos são espaços privados de pessoas que se conhecem.',
     ],
   },
   {
-    title: 'Moderação',
+    title: 'Moderação e denúncias',
     paragraphs: [
-      'A administração da plataforma pode ocultar publicações de Gossip que violem estes termos ou a lei. Cada ocultação fica registada com o moderador e a data. A moderação não revela o autor da publicação.',
-      'Podemos suspender ou limitar o acesso em caso de abuso grave, repetido ou de risco para outras pessoas.',
+      'Denúncias: Se encontrares conteúdo que viole estes termos ou a lei — incluindo uma publicação anónima de Gossip que te identifique ou exponha sem consentimento — podes denunciá-lo diretamente através da aplicação ou pelo contacto indicado no fim desta página.',
+      'Atuação da moderação: A administração da plataforma pode ocultar ou remover qualquer publicação (incluindo Gossip), evento ou elemento de perfil que viole estes termos ou a lei. Cada ocultação de Gossip fica registada internamente com a identificação do moderador e a data.',
+      'Limites técnicos do anonimato: Como a base de dados não associa o autor às publicações de Gossip, a moderação atua através da remoção do conteúdo (e, em caso de abuso recorrente num grupo, pode limitar a funcionalidade nesse grupo).',
+      'Suspensão de contas: Podemos suspender ou limitar o acesso a contas em caso de violação grave, repetida ou de risco para a segurança de outras pessoas.',
     ],
   },
   {
-    title: 'Conteúdo que publicas',
+    title: 'Conteúdo que publicas e propriedade intelectual',
     paragraphs: [
-      'Manténs a propriedade do teu conteúdo. Dás à Tertúlia Zanza uma licença limitada para o alojar, mostrar e transmitir aos membros dos grupos onde o publicaste, apenas para prestar o serviço. Esta licença termina quando o conteúdo é apagado, sem prejuízo das cópias de segurança e do histórico agregado.',
+      'Manténs a propriedade total do conteúdo que publicas. Dás à Tertúlia Zanza apenas uma licença limitada, não exclusiva e gratuita para alojar, apresentar e transmitir esse conteúdo aos membros dos grupos onde o publicaste, estritamente para prestar o serviço. Esta licença termina quando o conteúdo é apagado, sem prejuízo das cópias de segurança temporárias e do histórico agregado anónimo descritos na Política de Privacidade.',
+      'O nome «Tertúlia Zanza», o design, o código e os restantes elementos da plataforma pertencem ao projeto e não podem ser copiados, modificados ou explorados comercialmente sem autorização.',
     ],
   },
   {
     title: 'Disponibilidade e alterações',
     paragraphs: [
-      'Fazemos o possível para manter o serviço disponível, mas podem existir interrupções, manutenção ou alterações. Podemos descontinuar funcionalidades, avisando quando for razoável.',
+      'Fazemos o possível para manter o serviço disponível e funcional, mas podem ocorrer interrupções técnicas, manutenções ou atualizações. Podemos alterar ou descontinuar funcionalidades, avisando os utilizadores com antecedência sempre que seja razoável.',
     ],
   },
   {
     title: 'Responsabilidade',
     paragraphs: [
-      'Na medida permitida pela lei, não somos responsáveis pelo conteúdo publicado por membros, pelas decisões dos grupos ou por perdas resultantes de uso indevido da aplicação. Nada nestes termos limita direitos que a lei te garanta enquanto consumidor.',
+      'Na medida máxima permitida pela lei, a Tertúlia Zanza não é responsável pelo conteúdo publicado pelos membros, pelas decisões tomadas nos grupos ou por perdas resultantes de uso indevido da aplicação. Nada nestes termos limita ou exclui os direitos que a lei te garanta enquanto consumidor.',
     ],
   },
   {
     title: 'Terminar a conta',
     paragraphs: [
-      'Podes eliminar a conta em O meu perfil → Segurança. Se fores presidente, rei, regente ou presidente interino em funções, tens primeiro de passar o cargo. Podemos suspender contas que violem estes termos ou a lei.',
+      'Podes eliminar a tua conta a qualquer momento em O meu perfil → Segurança. Se fores presidente, rei, regente ou presidente interino em funções num grupo, tens primeiro de passar o cargo a outro membro. A eliminação da conta é permanente e bloqueia o acesso de imediato.',
     ],
   },
   {
     title: 'Lei aplicável',
     paragraphs: [
-      'Estes termos regem-se pela lei portuguesa. Os tribunais portugueses são competentes, sem prejuízo das regras de proteção do consumidor e da competência dos tribunais do teu domicílio.',
+      'Estes termos regem-se pela lei portuguesa. Para a resolução de qualquer litígio são competentes os tribunais portugueses, sem prejuízo das regras imperativas de proteção do consumidor e da competência dos tribunais do teu domicílio.',
     ],
   },
   {
     title: 'Contacto',
     paragraphs: [
-      'Contacto provisório: privacidade@tertuliazanza.pt — este endereço será substituído pelo contacto definitivo antes do lançamento público.',
+      'Contacto provisório: contacto@tertuliazanza.pt — este endereço será substituído pelo contacto definitivo antes do lançamento público.',
     ],
   },
 ];
@@ -194,14 +197,16 @@ const documents = {
   privacy: {
     title: 'Política de Privacidade',
     intro: 'Explicamos que dados tratamos, para quê e que direitos tens. A Tertúlia Zanza foi pensada para guardar o mínimo necessário e para manter o Gossip anónimo.',
+    note: 'Os dados de identificação legal, o contacto de privacidade e os prazos de conservação serão confirmados antes do lançamento público. O contacto indicado é provisório.',
     sections: privacy,
   },
   terms: {
     title: 'Termos de Utilização',
     intro: 'As regras para usar a Tertúlia Zanza, participar nos grupos e publicar conteúdo.',
+    note: 'Os dados de identificação legal, o contacto definitivo e os valores assinalados como TBD serão confirmados e preenchidos antes do lançamento público. O contacto indicado no final desta página é provisório.',
     sections: terms,
   },
-} satisfies Record<LegalDocument, { title: string; intro: string; sections: Section[] }>;
+} satisfies Record<LegalDocument, { title: string; intro: string; note: string; sections: Section[] }>;
 
 function SectionBody({ section }: { section: Section }) {
   return (
@@ -233,7 +238,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         <p className="legal-page__updated">Última atualização: {updatedAt}</p>
       </header>
       <aside className="legal-page__note">
-        <strong>Nota provisória.</strong> Os dados de identificação legal, o contacto de privacidade e os prazos de conservação serão confirmados antes do lançamento público. O contacto indicado é provisório.
+        <strong>Nota provisória.</strong> {content.note}
       </aside>
       <div className="legal-page__body">
         {content.sections.map((section) => <SectionBody key={section.title} section={section} />)}
