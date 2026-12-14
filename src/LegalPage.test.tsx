@@ -12,10 +12,15 @@ describe('legal pages', () => {
     expect(screen.getByRole('link', { name: /voltar à ajuda/i }).getAttribute('href')).toBe('#/help');
   });
 
-  it('links to both legal documents', () => {
+  it('links to both legal documents with the account action styling', () => {
     render(<LegalLinks />);
 
-    expect(screen.getByRole('link', { name: 'Privacidade' }).getAttribute('href')).toBe('#/privacidade');
-    expect(screen.getByRole('link', { name: 'Termos' }).getAttribute('href')).toBe('#/termos');
+    const privacy = screen.getByRole('link', { name: 'Privacidade' });
+    const terms = screen.getByRole('link', { name: 'Termos' });
+    expect(privacy.getAttribute('href')).toBe('#/privacidade');
+    expect(terms.getAttribute('href')).toBe('#/termos');
+    expect(privacy.className).toContain('button button--quiet');
+    expect(terms.className).toContain('button button--quiet');
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 });

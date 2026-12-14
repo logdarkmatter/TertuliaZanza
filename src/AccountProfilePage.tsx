@@ -8,7 +8,6 @@ import { profileInitials } from './accounts';
 import type { Group } from './domain';
 import { getCover } from './domain';
 import { getNationalityCode } from './nationalities';
-import { LegalLinks } from './LegalPage';
 import { incorrectCurrentPasswordMessage } from './passwords';
 import { PersonAvatar, ProfileAvatarActions } from './ProfileAvatar';
 import './account.css';
@@ -337,9 +336,6 @@ export function AccountProfilePage({ section, profile, groups, hasPassword, isDe
           </section>
           <DeleteAccountCard onDeleteAccount={onDeleteAccount} />
       </div>}
-      <footer className="account-profile__footer">
-        <LegalLinks />
-      </footer>
     </div>
   );
 }

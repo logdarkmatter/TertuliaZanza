@@ -221,7 +221,6 @@
 .account-profile__danger-button { justify-self: start; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
 .account-profile__danger-button:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); border-color: var(--danger); }
 .account-profile__danger a { color: var(--accent); font-weight: 680; text-decoration: underline; text-underline-offset: 2px; }
-.account-profile__footer { margin-top: 1.35rem; padding-top: .85rem; border-top: 1px solid var(--line); }
 
 @media (max-width: 685px) {
   .account-access { align-content: start; }

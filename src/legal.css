@@ -29,9 +29,6 @@
   border-top: 1px solid var(--line);
 }
 .legal-page__switch a { color: var(--accent); font-size: .9rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.legal-links { display: flex; flex-wrap: wrap; gap: .4rem .9rem; }
-.legal-links a { color: var(--muted); font-size: .82rem; font-weight: 680; text-decoration: underline; text-underline-offset: 2px; }
-.legal-links a:hover { color: var(--accent); }
 .legal-public { padding-bottom: clamp(2rem, 6vw, 4rem); }
 
 @media (max-width: 560px) {

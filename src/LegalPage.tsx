@@ -205,10 +205,10 @@ function SectionBody({ section }: { section: Section }) {
 
 export function LegalLinks() {
   return (
-    <nav className="legal-links" aria-label="Informação legal">
-      <a href="#/privacidade">Privacidade</a>
-      <a href="#/termos">Termos</a>
-    </nav>
+    <>
+      <a className="button button--quiet" href="#/privacidade">Privacidade</a>
+      <a className="button button--quiet" href="#/termos">Termos</a>
+    </>
   );
 }
 
