@@ -29,7 +29,7 @@ export type SignedInAccount = {
 };
 
 type AccessRoute = { mode?: 'login' | 'register'; help: boolean; legal?: 'privacy' | 'terms'; next?: string };
-const recoveryEnabled = import.meta.env.VITE_PASSWORD_RECOVERY_ENABLED === 'true';
+const recoveryEnabled = import.meta.env.VITE_PASSWORD_RECOVERY_ENABLED !== 'false';
 
 export function AccountStatus({ title, children }: { title: string; children?: ReactNode }) {
   return (

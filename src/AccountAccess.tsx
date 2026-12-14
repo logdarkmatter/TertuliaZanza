@@ -108,7 +108,7 @@ function AccessForm({ mode, isDemo = true, onLogin, onRegister, onForgotPassword
             <div className="account-form__field">
               <FieldLabel htmlFor={emailId} required>E-mail</FieldLabel>
               <input id={emailId} type="email" name="email" autoComplete={isRegister ? 'email' : 'username'} value={fields.email}
-                required onBlur={emailField.onBlur} aria-invalid={emailField.error ? true : undefined}
+                autoFocus data-page-focus required onBlur={emailField.onBlur} aria-invalid={emailField.error ? true : undefined}
                 aria-describedby={emailDescription || undefined} onChange={(event) => updateField('email', event.target.value)} />
               <FieldError id={`${emailId}-error`} error={emailField.error} />
             </div>

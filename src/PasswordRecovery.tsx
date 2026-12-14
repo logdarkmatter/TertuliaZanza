@@ -70,7 +70,7 @@ export function PasswordRecovery(props: RecoveryProps) {
                   ) : (
                     <div className="account-form__field">
                       <FieldLabel htmlFor={emailId} required>E-mail</FieldLabel>
-                      <input id={emailId} type="email" autoComplete="email" name="email" value={value} required
+                      <input id={emailId} type="email" autoComplete="email" name="email" value={value} required autoFocus data-page-focus
                         aria-invalid={emailField.error ? true : undefined} aria-describedby={emailField.error ? emailErrorId : undefined}
                         onBlur={emailField.onBlur} onChange={(event) => { setValue(event.target.value); setError(undefined); }} />
                       <FieldError id={emailErrorId} error={emailField.error} />
