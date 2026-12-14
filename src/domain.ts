@@ -194,12 +194,13 @@ export function leaveGroup(group: Group, personId: string): Group {
 }
 
 export function getDemoPeople(state: State): Person[] {
-  const people = new Map([currentUser, guestUser].map((entry) => [entry.id, entry]));
+  const deleted = new Set((state.profiles ?? []).filter((profile) => profile.deleted).map((profile) => profile.id));
+  const people = new Map([currentUser, guestUser].filter((entry) => !deleted.has(entry.id)).map((entry) => [entry.id, entry]));
   for (const group of state.groups) {
     for (const member of group.members) people.set(member.id, member);
   }
   for (const { id, name, initials, color } of state.profiles ?? []) {
-    people.set(id, { id, name, initials, color });
+    if (!deleted.has(id)) people.set(id, { id, name, initials, color });
   }
   return [...people.values()].sort((first, second) => first.name.localeCompare(second.name, 'pt-PT'));
 }

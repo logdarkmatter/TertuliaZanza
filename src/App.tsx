@@ -8,7 +8,7 @@ import { AccountAccess } from './AccountAccess';
 import { AccountProfilePage } from './AccountProfilePage';
 import type { ProfileSection } from './AccountProfilePage';
 import { useAccountAvatar, useSharedAvatarUrls } from './accountAvatar';
-import { authenticateAccount, changeAccountPassword, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
+import { authenticateAccount, changeAccountPassword, deleteDemoAccount, getAccountProfile, hasAccountPassword, registerAccount, updateAccountProfile } from './accounts';
 import type { AccountPasswordInput, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { getAgendaEvents, getEventAgendaPeriod, getGroupAgendaPollsHref, getGroupEventHistory, getGroupEventHref, getLisbonDate } from './activity';
 import { getAdmissionAction, getApplicantRequest } from './admissions';
@@ -22,6 +22,7 @@ import { GroupMembersPanel } from './GroupMembersPanel';
 import { getGroupMotionsHref, GroupMotionsPanel } from './GroupMotionsPanel';
 import type { MotionView } from './GroupMotionsPanel';
 import { HelpPage, PublicHelpPage } from './HelpPage';
+import { LegalPage, PublicLegalPage } from './LegalPage';
 import type { GroupIdentityChanges } from './GroupDetail';
 import { ElectionSummary } from './ElectionSummary';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -59,11 +60,13 @@ import { ZanzaAwardPanel } from './ZanzaAwardPanel';
 
 type Page = 'home' | 'discover' | 'agenda' | 'admin' | 'drafts';
 type AccessMode = 'login' | 'register';
+type LegalRoute = 'privacy' | 'terms';
 type Route = { page: Page } | {
   page: 'group'; id: string; section: GroupSection; eventId?: string; noticeId?: string;
   agendaView?: 'polls'; electionView?: ElectionView; motionView?: MotionView; decreeView?: DecreeView;
 }
   | { page: 'profile'; section: ProfileSection }
+  | { page: LegalRoute }
   | { page: 'join'; code: string } | { page: 'presidency'; token: string } | { page: AccessMode | 'help'; next?: string };
 type GroupChange = (state: State) => { state: State; group: Group; status?: GroupJoinResult['status'] };
 type SharedWriteError = { code?: string; message: string };
@@ -118,6 +121,8 @@ function readRoute(): Route {
   if (path === '/profile' || path === '/profile/security') return { page: 'profile', section: path === '/profile' ? 'details' : 'security' };
   if (path === '/drafts') return { page: 'drafts' };
   if (path === '/help' || path === '/ajuda' || path === '/faq') return { page: 'help', next: getAccessDestination(new URLSearchParams(query).get('next')) };
+  if (path === '/privacidade' || path === '/privacy') return { page: 'privacy' };
+  if (path === '/termos' || path === '/terms') return { page: 'terms' };
   if (path === '/presidency') return { page: 'presidency', token: new URLSearchParams(query).get('token') ?? '' };
   if (path === '/login' || path === '/register') {
     return { page: path === '/login' ? 'login' : 'register', next: getAccessDestination(new URLSearchParams(query).get('next')) };
@@ -174,11 +179,13 @@ function accessLink(mode: AccessMode, next?: string) {
 function readAccessRoute() {
   const route = readRoute();
   const mode = route.page === 'login' || route.page === 'register' ? route.page : undefined;
-  return { mode, help: route.page === 'help', next: destinationAfterAccess(route) };
+  const legal = route.page === 'privacy' || route.page === 'terms' ? route.page : undefined;
+  return { mode, help: route.page === 'help', legal, next: destinationAfterAccess(route) };
 }
 
 function readAccountSession(state: State): string | null {
-  const defaultProfile = hasAccountPassword(state, currentUser.id) ? null : currentUser.id;
+  const deleted = state.profiles?.some((profile) => profile.id === currentUser.id && profile.deleted);
+  const defaultProfile = deleted || hasAccountPassword(state, currentUser.id) ? null : currentUser.id;
   try {
     const saved = window.sessionStorage.getItem(profileSessionKey);
     return saved === signedOutProfile ? null : saved ?? defaultProfile;
@@ -675,7 +682,8 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     if (!viewerId || !avatarUrl) return sharedAvatars;
     return new Map(sharedAvatars).set(viewerId, avatarUrl);
   }, [sharedAvatars, viewerId, avatarUrl]);
-  const demoShortcutAvailable = !hasAccountPassword(demoState, currentUser.id);
+  const demoShortcutAvailable = !hasAccountPassword(demoState, currentUser.id)
+    && !demoState.profiles?.some((profile) => profile.id === currentUser.id && profile.deleted);
   const accessMode = !account && (route.page === 'login' || route.page === 'register') ? route.page : undefined;
   const nextAfterAccess = !activeActor || accessMode ? destinationAfterAccess(route) : undefined;
 
@@ -714,7 +722,8 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
     }
   }
 
-  if (account && !workspace && route.page !== 'profile' && route.page !== 'drafts' && route.page !== 'presidency' && route.page !== 'help') {
+  if (account && !workspace && route.page !== 'profile' && route.page !== 'drafts' && route.page !== 'presidency' && route.page !== 'help'
+    && route.page !== 'privacy' && route.page !== 'terms') {
     return (
       <AccountStatus title={loadError ? 'Grupos indisponíveis' : 'A carregar os teus grupos…'}>
         {loadError && <>
@@ -727,12 +736,16 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
   }
 
   if (!activeActor || accessMode) {
-    if (route.page === 'help') return <PublicHelpPage loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} />;
+    const accessToast = toast && <div className={`toast${toast.error ? ' toast--error' : ''}`} role="status">{toast.text}</div>;
+    if (route.page === 'help') return <><PublicHelpPage loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} />{accessToast}</>;
+    if (route.page === 'privacy' || route.page === 'terms') {
+      return <><PublicLegalPage document={route.page} loginHref={accessLink('login')} registerHref={accessLink('register')} />{accessToast}</>;
+    }
     const mode = accessMode ?? 'login';
-    return <AccountAccess key={mode} mode={mode} onLogin={signIn} onRegister={signUp}
+    return <><AccountAccess key={mode} mode={mode} onLogin={signIn} onRegister={signUp}
       onDemo={demoShortcutAvailable ? () => completeAccess(currentUser.id) : undefined}
       onBack={activeActor ? () => { window.location.hash = '#/profile'; } : undefined}
-      loginHref={accessLink('login', nextAfterAccess)} registerHref={accessLink('register', nextAfterAccess)} helpHref={getHelpHref(nextAfterAccess)} />;
+      loginHref={accessLink('login', nextAfterAccess)} registerHref={accessLink('register', nextAfterAccess)} helpHref={getHelpHref(nextAfterAccess)} />{accessToast}</>;
   }
 
   const actor = activeActor;
@@ -791,6 +804,21 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
       setState(next);
     } catch (error) {
       return error instanceof Error ? error.message : 'Não foi possível guardar a palavra-passe.';
+    }
+  }
+
+  async function deleteOwnAccount() {
+    if (account) return account.onDeleteAccount();
+    try {
+      const next = deleteDemoAccount(readCurrentState(), actor);
+      saveState(next);
+      setState(next);
+      setAccountSession(null);
+      window.location.replace('#/login');
+      setToast({ text: 'Conta eliminada. Os teus dados pessoais foram removidos.' });
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Não foi possível eliminar a conta. Tenta novamente.';
     }
   }
 
@@ -1073,11 +1101,13 @@ function PrototypeApp({ account }: { account?: SignedInAccount }) {
             {route.page === 'discover' && <Discover groups={activeGroups} actorId={actor.id} onJoin={joinPublicGroup} />}
             {route.page === 'agenda' && <AccountAgenda groups={groups} />}
             {route.page === 'help' && <HelpPage />}
+            {(route.page === 'privacy' || route.page === 'terms') && <LegalPage document={route.page} />}
             {route.page === 'profile' && <AccountProfilePage key={actor.id} section={route.section} isDemo={!account} profile={account?.profile ?? getAccountProfile(state, actor)} groups={groups}
               hasPassword={!!account || hasAccountPassword(state, actor.id)} onChangePassword={account?.onChangePassword ?? saveAccountPassword}
-              onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut} />}
+              onSave={account?.onSave ?? saveProfile} avatarUrl={avatarUrl} onSaveAvatar={saveAvatar} onLogout={account?.onLogout ?? signOut}
+              onDeleteAccount={deleteOwnAccount} />}
             {route.page === 'admin' && (administrator ? (
-              <AdminPanel groups={state.groups} people={people} actor={actor} isHosted={!!account}
+              <AdminPanel groups={state.groups} people={people} actor={actor} isHosted={!!account} client={account?.client}
                 onSetArchived={account ? (entry, archived) => setSharedGroupArchived(entry, archived, archived ? 'Grupo arquivado.' : 'Grupo reativado.') : undefined}
                 onUpdate={(id, update, success) => updateGroup(id, update, success, true)} />
             ) : <div className="page-heading"><h1>Área reservada</h1><a className="button button--soft" href="#/">Voltar aos grupos</a></div>)}

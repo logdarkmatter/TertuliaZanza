@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ChevronRight, LogOut, ShieldCheck, UserRound, Users } from 'lucide-react';
+import { ChevronRight, LogOut, ShieldCheck, Trash2, UserRound, Users } from 'lucide-react';
 import { BioField, BirthDateField, FieldError, FieldLabel, GenderField, NationalityField, PasswordField } from './AccountFields';
 import { getNewPasswordError, getPasswordConfirmationError, getProfileInputErrors, useAccountValidation } from './accountValidation';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput } from './accounts';
@@ -8,6 +8,7 @@ import { profileInitials } from './accounts';
 import type { Group } from './domain';
 import { getCover } from './domain';
 import { getNationalityCode } from './nationalities';
+import { LegalLinks } from './LegalPage';
 import { incorrectCurrentPasswordMessage } from './passwords';
 import { PersonAvatar, ProfileAvatarActions } from './ProfileAvatar';
 import './account.css';
@@ -26,6 +27,7 @@ type AccountProfilePageProps = {
   onSave: (input: AccountProfileInput) => ProfileSaveResult | Promise<ProfileSaveResult>;
   onChangePassword: (input: AccountPasswordInput) => Promise<string | undefined>;
   onLogout: () => void;
+  onDeleteAccount: () => Promise<string | undefined>;
 };
 
 function ProfileForm({ profile, isDemo, onSave }: Pick<AccountProfilePageProps, 'profile' | 'isDemo' | 'onSave'>) {
@@ -231,7 +233,57 @@ function ProfilePasswordForm({ hasPassword, isDemo, onChangePassword }: Pick<Acc
   );
 }
 
-export function AccountProfilePage({ section, profile, groups, hasPassword, isDemo = true, avatarUrl, onSaveAvatar, onSave, onChangePassword, onLogout }: AccountProfilePageProps) {
+function DeleteAccountCard({ onDeleteAccount }: Pick<AccountProfilePageProps, 'onDeleteAccount'>) {
+  const [confirmation, setConfirmation] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const confirmationId = useId();
+  const confirmed = confirmation.trim().toLocaleUpperCase('pt-PT') === 'ELIMINAR';
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !confirmed) return;
+    setPending(true);
+    setError(undefined);
+    try {
+      setError(await onDeleteAccount());
+    } catch {
+      setError('Não foi possível eliminar a conta. Tenta novamente.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="account-profile__card account-profile__danger" aria-labelledby="profile-delete-title">
+      <h2 id="profile-delete-title"><Trash2 size={20} aria-hidden="true" /> Eliminar conta</h2>
+      <p>Esta ação é permanente. Elimina os teus dados pessoais e termina o acesso à conta.</p>
+      <ul className="account-profile__danger-list">
+        <li>Saís de todos os grupos e perdes o acesso à plataforma.</li>
+        <li>O histórico dos grupos mantém as participações como «Membro eliminado».</li>
+        <li>Se és presidente, rei, regente ou presidente interino em funções, passa primeiro o cargo a outro membro.</li>
+        <li>As publicações anónimas do Gossip não ficam ligadas à conta.</li>
+      </ul>
+      <form className="account-form" onSubmit={(event) => void submit(event)}>
+        <div className="account-form__field">
+          <label htmlFor={confirmationId}>Escreve ELIMINAR para confirmar</label>
+          <input id={confirmationId} type="text" name="deleteConfirmation" autoComplete="off" spellCheck={false}
+            value={confirmation} disabled={pending} onChange={(event) => { setConfirmation(event.target.value); setError(undefined); }} />
+        </div>
+        {error && <p className="account-form__error" role="alert">{error}</p>}
+        <p className="account-form__status" role="status">{pending ? 'A eliminar a conta…' : undefined}</p>
+        <button type="submit" className="button button--quiet account-profile__danger-button" disabled={pending || !confirmed}>
+          <Trash2 size={17} aria-hidden="true" /> Eliminar conta definitivamente
+        </button>
+      </form>
+      <p className="account-form__hint">
+        Podes consultar o que acontece aos teus dados na <a href="#/privacidade">Política de Privacidade</a>.
+      </p>
+    </section>
+  );
+}
+
+export function AccountProfilePage({ section, profile, groups, hasPassword, isDemo = true, avatarUrl, onSaveAvatar, onSave, onChangePassword, onLogout, onDeleteAccount }: AccountProfilePageProps) {
   return (
     <div className="account-profile">
       <h1 className="account-profile__title">O meu perfil</h1>
@@ -283,7 +335,11 @@ export function AccountProfilePage({ section, profile, groups, hasPassword, isDe
               <LogOut size={17} aria-hidden="true" /> Terminar sessão
             </button>
           </section>
+          <DeleteAccountCard onDeleteAccount={onDeleteAccount} />
       </div>}
+      <footer className="account-profile__footer">
+        <LegalLinks />
+      </footer>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { getGroupLeaderId } from './domain';
 import type { Person, State } from './domain';
 import { incorrectCurrentPasswordMessage, validatePasswordStrength } from './passwords';
 import { getNationalityCode } from './nationalities';
@@ -14,7 +15,7 @@ export type AccountProfile = Person & {
 };
 
 type PasswordCredential = { salt: string; hash: string };
-export type StoredAccount = AccountProfile & { credential?: PasswordCredential };
+export type StoredAccount = AccountProfile & { credential?: PasswordCredential; deleted?: boolean };
 export type AccountProfileInput = {
   name: string;
   email: string;
@@ -104,6 +105,7 @@ export function isAccountProfile(value: unknown): value is StoredAccount {
     ['email', 'bio', 'birthDate', 'nationality'].every((key) => profile[key] === undefined || typeof profile[key] === 'string') &&
     (profile.customInitials === undefined || (typeof profile.customInitials === 'string' && !getInitialsError(profile.customInitials))) &&
     (profile.gender === undefined || isGender(profile.gender)) &&
+    (profile.deleted === undefined || typeof profile.deleted === 'boolean') &&
     (profile.credential === undefined || isCredential(profile.credential));
 }
 
@@ -163,10 +165,10 @@ function toPerson({ id, name, initials, color }: Person): Person {
 function findStoredAccountByEmail(state: State, email: string, demoUser: Person): StoredAccount | undefined {
   const address = normalizedEmail(email);
   if (!address) return undefined;
-  const saved = state.profiles?.find((profile) => profile.email && normalizedEmail(profile.email) === address);
+  const saved = state.profiles?.find((profile) => !profile.deleted && profile.email && normalizedEmail(profile.email) === address);
   if (saved) return saved;
   const savedDemo = state.profiles?.find((profile) => profile.id === demoAccountId);
-  return address === demoEmail && !savedDemo?.email ? savedDemo ?? demoUser : undefined;
+  return address === demoEmail && !savedDemo?.email && !savedDemo?.deleted ? savedDemo ?? demoUser : undefined;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -299,4 +301,94 @@ export async function changeAccountPassword(
     throw new Error('A palavra-passe mudou entretanto. Tenta novamente.');
   }
   return saveProfile(latest, { ...getAccountProfile(latest, actor), credential });
+}
+
+export function deleteDemoAccount(state: State, actor: Person): State {
+  const ownedGroup = state.groups.find((group) => !group.archived
+    && (getGroupLeaderId(group) === actor.id || group.governance?.delegateId === actor.id));
+  if (ownedGroup) {
+    throw new Error('Passa primeiro o cargo de titular a outro membro antes de eliminares a conta.');
+  }
+
+  const anonymiseName = (authorId: string, authorName: string) => (
+    authorId === actor.id ? 'Membro eliminado' : authorName
+  );
+  const groups = state.groups.map((group) => {
+    const member = group.members.some((entry) => entry.id === actor.id);
+    const rules = group.rules ? {
+      decrees: group.rules.decrees.map((decree) => ({
+        ...decree,
+        versions: decree.versions.map((version) => version.authorId === actor.id
+          ? { ...version, authorName: 'Membro eliminado' } : version),
+      })),
+      constitution: group.rules.constitution.map((version) => version.authorId === actor.id
+        ? { ...version, authorName: 'Membro eliminado' } : version),
+    } : group.rules;
+    const activity = group.activity ? {
+      ...group.activity,
+      events: group.activity.events?.map((event) => {
+        if (!event.responses || !(actor.id in event.responses)) return event;
+        const responses = { ...event.responses };
+        delete responses[actor.id];
+        return { ...event, responses };
+      }),
+      eventPosts: group.activity.eventPosts && Object.fromEntries(Object.entries(group.activity.eventPosts).map(([eventId, posts]) => [
+        eventId,
+        posts.map((post) => post.authorId === actor.id ? { ...post, authorName: 'Membro eliminado' } : post),
+      ])),
+      notifications: group.activity.notifications?.map((notification) => ({
+        ...notification,
+        recipientIds: notification.recipientIds.filter((id) => id !== actor.id),
+      })).filter((notification) => notification.recipientIds.length > 0),
+      gossipQuota: group.activity.gossipQuota?.filter((quota) => quota.memberId !== actor.id),
+    } : group.activity;
+
+    return {
+      ...group,
+      memberCount: group.memberCount === undefined ? undefined : Math.max(0, group.memberCount - (member ? 1 : 0)),
+      members: group.members.filter((entry) => entry.id !== actor.id),
+      roles: group.roles.map((role) => role.personId === actor.id ? { ...role, personId: undefined } : role),
+      admissionRequests: group.admissionRequests?.filter((request) => request.applicant.id !== actor.id)
+        .map((request) => {
+          if (!(actor.id in request.votes)) return request;
+          const votes = { ...request.votes };
+          delete votes[actor.id];
+          return { ...request, votes };
+        }),
+      communications: group.communications?.map((communication) => ({
+        ...communication,
+        authorName: anonymiseName(communication.authorId, communication.authorName),
+      })),
+      decreeProposals: group.decreeProposals?.map((proposal) => ({
+        ...proposal,
+        authorName: anonymiseName(proposal.authorId, proposal.authorName),
+      })),
+      rules,
+      activity,
+      governance: group.governance ? {
+        ...group.governance,
+        delegateId: group.governance.delegateId === actor.id ? undefined : group.governance.delegateId,
+        history: group.governance.history.map((snapshot) => ({
+          ...snapshot,
+          memberNames: snapshot.memberNames
+            ? { ...snapshot.memberNames, ...(snapshot.memberNames[actor.id] ? { [actor.id]: 'Membro eliminado' } : {}) }
+            : snapshot.memberNames,
+        })),
+      } : group.governance,
+    };
+  });
+
+  const anonymized: StoredAccount = {
+    id: actor.id,
+    name: 'Membro eliminado',
+    initials: 'ME',
+    customInitials: 'ME',
+    color: '#d7e3ca',
+    deleted: true,
+  };
+  const profiles = state.profiles ?? [];
+  const nextProfiles = profiles.some((profile) => profile.id === actor.id)
+    ? profiles.map((profile) => profile.id === actor.id ? anonymized : profile)
+    : [...profiles, anonymized];
+  return { ...state, groups, profiles: nextProfiles };
 }

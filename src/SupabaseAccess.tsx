@@ -5,11 +5,12 @@ import { AccountAccess } from './AccountAccess';
 import type { AccountPasswordInput, AccountProfile, AccountProfileInput, AccountRegistrationInput } from './accounts';
 import { normalizedEmail } from './accounts';
 import { PublicHelpPage } from './HelpPage';
+import { PublicLegalPage } from './LegalPage';
 import { PasswordRecovery } from './PasswordRecovery';
 import { validatePasswordStrength } from './passwords';
 import { getAccessDestination, getHelpHref } from './share';
 import {
-  changeSupabasePassword, getAuthErrorMessage, readSupabaseProfile, registerSupabaseAccount, saveSupabaseProfile,
+  changeSupabasePassword, deleteSupabaseAccount, getAuthErrorMessage, readSupabaseProfile, registerSupabaseAccount, saveSupabaseProfile,
 } from './supabase';
 import type { AccountClient } from './supabase';
 import { parseTheme } from './theme';
@@ -24,9 +25,10 @@ export type SignedInAccount = {
   onSave: (input: AccountProfileInput) => Promise<string | undefined | { notice: string }>;
   onChangePassword: (input: AccountPasswordInput) => Promise<string | undefined>;
   onLogout: () => void;
+  onDeleteAccount: () => Promise<string | undefined>;
 };
 
-type AccessRoute = { mode?: 'login' | 'register'; help: boolean; next?: string };
+type AccessRoute = { mode?: 'login' | 'register'; help: boolean; legal?: 'privacy' | 'terms'; next?: string };
 const recoveryEnabled = import.meta.env.VITE_PASSWORD_RECOVERY_ENABLED === 'true';
 
 export function AccountStatus({ title, children }: { title: string; children?: ReactNode }) {
@@ -260,6 +262,9 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
 
   if (!user) {
     if (route.help) return <PublicHelpPage loginHref={accessLink('login', route.next)} registerHref={accessLink('register', route.next)} />;
+    if (route.legal) {
+      return <PublicLegalPage document={route.legal} loginHref={accessLink('login')} registerHref={accessLink('register')} />;
+    }
     if (requestRecovery) {
       const onBack = () => setRequestRecovery(false);
       return recoveryEnabled
@@ -330,6 +335,17 @@ export function SupabaseAccess({ client, project, readAccessRoute, accessLink, r
       }
     },
     onLogout: signOut,
+    onDeleteAccount: async () => {
+      const error = await deleteSupabaseAccount(client);
+      if (error) return error;
+      setAccessNotice({ text: 'Conta eliminada. Os teus dados pessoais foram removidos.' });
+      setProfileResult(undefined);
+      const cleanUrl = new URL(import.meta.env.BASE_URL, window.location.origin);
+      cleanUrl.hash = '#/login';
+      window.history.replaceState(window.history.state, '', cleanUrl);
+      try { await client.auth.signOut({ scope: 'local' }); } catch { /* The account is already blocked on the server. */ }
+      return undefined;
+    },
   };
 
   return <>{renderApp(account)}{notice}</>;
