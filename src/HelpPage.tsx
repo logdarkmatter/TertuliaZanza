@@ -31,7 +31,7 @@ const faq = [
       },
       {
         title: 'Como elimino a minha conta?',
-        answer: 'Vai a O meu perfil → Segurança → Eliminar conta e escreve ELIMINAR para confirmares. Saís de todos os grupos e os teus dados pessoais são anonimizados; o histórico dos grupos mantém as participações como «Membro eliminado». Se fores presidente ou rei em funções, passa primeiro o cargo a outro membro. A ação é permanente.',
+        answer: 'Vai a O meu perfil → Segurança → Eliminar conta e escreve ELIMINAR para confirmares. Saís de todos os grupos e os teus dados pessoais são anonimizados; o histórico dos grupos mantém as participações como «Membro eliminado». Se fores presidente, rei, regente ou presidente interino em funções, passa primeiro o cargo a outro membro. A ação é permanente.',
       },
     ],
   },
