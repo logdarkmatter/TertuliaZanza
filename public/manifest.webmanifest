@@ -1,0 +1,51 @@
+{
+  "id": "/",
+  "name": "Tertúlia Zanza",
+  "short_name": "Zanza",
+  "description": "Na Tertúlia Zanza, cria um grupo, junta os amigos e escolham como o querem gerir.",
+  "lang": "pt-PT",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8faf5",
+  "theme_color": "#24543a",
+  "categories": ["social", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Os meus grupos",
+      "short_name": "Grupos",
+      "url": "/#/"
+    },
+    {
+      "name": "Descobrir grupos",
+      "short_name": "Descobrir",
+      "url": "/#/discover"
+    },
+    {
+      "name": "Agenda",
+      "short_name": "Agenda",
+      "url": "/#/calendar"
+    }
+  ]
+}

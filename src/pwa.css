@@ -1,0 +1,39 @@
+.pwa-status {
+  position: fixed;
+  z-index: 30;
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 4.5rem);
+  left: max(1rem, env(safe-area-inset-left, 0px));
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  pointer-events: none;
+}
+
+.pwa-status:empty { display: none; }
+
+.pwa-status__notice {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  max-width: min(42rem, 100%);
+  margin: 0;
+  padding: .8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 8px 30px #172b2330;
+  font-size: .92rem;
+  line-height: 1.35;
+  pointer-events: auto;
+}
+
+.pwa-status__notice svg { flex: 0 0 auto; color: var(--accent); }
+.pwa-status__notice--update { border-color: var(--accent); }
+.pwa-status__notice .pwa-status__button { min-height: 36px; margin-left: .25rem; padding: 6px 12px; }
+
+@media (max-width: 520px) {
+  .pwa-status__notice { align-items: flex-start; }
+  .pwa-status__notice .pwa-status__button { margin-left: 0; }
+}

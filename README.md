@@ -13,6 +13,16 @@ npm run dev
 
 Open [the local app](http://127.0.0.1:5173/). Run `npm run build` to type-check the project and generate the production build in `dist/`. Run `npm test` to execute the unit tests once, or `npm run test:watch` while working.
 
+## Install as an app (PWA)
+
+Production builds register a service worker. Install the app from the browser's install action in Chrome or Edge, or from **Share → Add to Home Screen** in Safari. The installed app opens in its own window with the Tertúlia Zanza icon.
+
+- The app shell, hashed scripts, styles, fonts and icons are precached during the build. Previously visited photographs are cached at runtime. The interface remains available offline, but Supabase reads and writes need a connection.
+- When a new version is ready, the app shows **Há uma nova versão da Tertúlia.** Choose **Atualizar** to load it. The old version keeps working until then.
+- Push notifications are not part of this phase. They will only be added together with VAPID keys and a notification plan.
+- To test the worker locally, run `npm run build` and then `npm run preview`. The development server does not register a service worker, so stale caches do not interfere with `npm run dev`.
+- [public/manifest.webmanifest](public/manifest.webmanifest) defines the install metadata and shortcuts. [public/sw.js](public/sw.js) contains the worker, and [build/pwa.ts](build/pwa.ts) injects the precache list and a content-based version during the build. The icons in `public/icons/` are generated from the Zanza mark.
+
 ## Connect Supabase
 
 1. Create a Supabase project for TZ. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` to the project URL and `VITE_SUPABASE_PUBLISHABLE_KEY` to its publishable key. The legacy `anon` key also works in that variable. Vite includes these values in the browser bundle, so keep Supabase secret and `service_role` keys out of all `VITE_` variables. Restart the dev server after editing `.env.local`. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Vite environment variables](https://vite.dev/guide/env-and-mode)
@@ -208,7 +218,8 @@ Refresh the app with that account to open **Administração**. The profiles view
 - `src/domain.ts` contains demonstration profiles, group and membership operations, permission checks, and versioned local persistence. `src/accounts.ts` handles shared account validation, age calculation, and the browser demo's accounts and passwords.
 - `src/supabase.ts` connects to Supabase Auth, profiles, and shared group operations. `supabase/migrations/` contains the schema and permission checks for profiles, groups, membership, and admissions.
 - `src/admissions.ts` handles entry requests, member votes, and the final admission decision. `src/rules.ts`, `src/governance.ts`, and `src/activity.ts` contain the operations for rules and versions, elections and officeholders, and the calendar and gossip feed.
-- `public/images/` contains the generated demonstration photographs.
+- `src/pwa.ts` registers the service worker and coordinates updates. `src/PwaStatus.tsx` shows the offline and update notices. `build/` contains the production precache injection.
+- `public/images/` contains the generated demonstration photographs. `public/icons/` contains the install icons, and `public/sw.js` is the service worker template.
 
 The app's user-facing copy is in European Portuguese. Source identifiers, data models, and technical documentation use English. The demo profile selector simulates different members, and demo account sessions are local to the tab.
 
